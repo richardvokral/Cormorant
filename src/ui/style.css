@@ -1,0 +1,45 @@
+:root { color-scheme: dark; --ink: #2d3a40; --paper: #f6efdf; --sea: #1f7f8c; --terra: #c4623c; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #7fb0cc; font-family: ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+#app { position: fixed; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+#app canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+.hud { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+.hud::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 62%, rgb(10 25 45 / .26)); }
+.hud.flash::before { content: ""; position: absolute; inset: 0; background: #fff; animation: flash .5s forwards; z-index: 3; }
+@keyframes flash { to { opacity: 0; } }
+.title { position: absolute; top: calc(env(safe-area-inset-top) + 13vh); left: 16px; right: 16px; text-align: center; text-shadow: 0 1px 18px rgb(10 40 70 / .45); transition: opacity .9s, transform .9s; }
+.title h1 { margin: 0; font: 500 clamp(44px, 12.5vw, 88px)/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.015em; }
+.title p { margin: 8px 0 0; font-size: clamp(14px, 3.8vw, 18px); }
+.title .start { margin-top: 26px; font-size: 17px; font-weight: 600; animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .5; } }
+.flying .title { opacity: 0; transform: translateY(-14px); }
+nav { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 8px); display: flex; gap: 2px; }
+nav button { pointer-events: auto; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 50%; background: none; color: #fff; opacity: .72; cursor: pointer; }
+nav button:hover, nav button:focus-visible { opacity: 1; background: rgb(15 45 65 / .28); }
+nav button:focus-visible { outline: 2px solid #fff; }
+svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px rgb(0 30 50 / .5)); }
+.off, .muted .on { display: none; } .muted .off { display: inline; }
+.toast, .hint { position: absolute; left: 20px; right: 20px; text-align: center; opacity: 0; transition: opacity .7s; text-shadow: 0 1px 12px rgb(10 40 70 / .6); }
+.toast.show, .hint.show { opacity: 1; }
+.toast { top: calc(env(safe-area-inset-top) + 15vh); }
+.toast b { display: block; font: 500 clamp(28px, 7.5vw, 42px)/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.toast span { display: block; margin-top: 6px; font-size: 16px; }
+.hint { bottom: calc(env(safe-area-inset-bottom) + 34px); font-size: 16px; font-weight: 600; }
+.stick { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity .25s; }
+.stick.show { opacity: 1; }
+.stick::before { content: ""; position: absolute; width: 104px; height: 104px; margin: -52px; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .28); }
+.stick i { position: absolute; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: rgb(255 255 255 / .3); }
+.book { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(15 40 60 / .45); pointer-events: auto; }
+.book[hidden] { display: none; }
+.page { width: min(430px, 100%); max-height: 100%; overflow: auto; touch-action: pan-y; padding: 24px 24px 28px; background: var(--paper); color: var(--ink); border-radius: 6px; box-shadow: 0 18px 60px rgb(0 25 45 / .4); }
+.page h2 { margin: 0; font: 500 30px/1.1 "Iowan Old Style", Palatino, Georgia, serif; }
+.page h3 { margin: 22px 0 6px; font-size: 15px; color: var(--sea); }
+.page ul { margin: 0; padding: 0; list-style: none; }
+.page li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgb(45 58 64 / .13); font-size: 15px; }
+.page li b { font-weight: 600; white-space: nowrap; } .page li span { margin-left: auto; text-align: right; font-size: 14px; opacity: .8; }
+.page .no { opacity: .6; }
+.fish i { width: 22px; height: 10px; border-radius: 60% 40% 40% 60%; background: rgb(45 58 64 / .2); }
+.fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; color: #fff; font-size: 18px; }
+@media (orientation: landscape) { .title { text-align: left; left: calc(env(safe-area-inset-left) + 6vw); top: 14vh; } }
+@media (max-height: 480px) { .title { top: 12vh; } .title .start { margin-top: 12px; } }
+@media (prefers-reduced-motion: reduce) { .title .start { animation: none; } }

@@ -1,0 +1,258 @@
+import * as THREE from 'three';
+import { AmbientAudio } from '../audio/ambient';
+import { Boats } from '../entities/boats';
+import { Cormorant } from '../entities/cormorant';
+import { Fish, Gulls, fishGeo } from '../entities/wildlife';
+import { Gestures } from '../input/gestures';
+import { Atmosphere, TIMES, atmos } from '../render/atmosphere';
+import { ChaseCamera } from '../render/chaseCamera';
+import { worldMaterial } from '../render/materials';
+import { Ocean } from '../render/ocean';
+import { Particles } from '../render/particles';
+import { Quality } from '../render/quality';
+import { createSky } from '../render/sky';
+import { buildTerrain } from '../render/terrainMesh';
+import { Autopilot } from '../sim/autopilot';
+import { Bird, type BirdEvent, type Steer } from '../sim/bird';
+import { clamp01 } from '../sim/math';
+import { PLACES, placeAt } from '../sim/places';
+import { terrainHeight } from '../sim/terrain';
+import { Hud } from '../ui/hud';
+import { Journal } from '../ui/journal';
+import { buildCoast } from '../world/coast';
+import { WorldContext } from '../world/context';
+import { START, buildMarina } from '../world/marina';
+import { buildPueblo } from '../world/pueblo';
+
+const STEP = 1 / 120;
+const IDLE_AUTOPILOT = 25;
+
+export class Game {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly bird: Bird;
+  readonly camera: ChaseCamera;
+  readonly atmosphere: Atmosphere;
+  private model = new Cormorant();
+  private ctx = new WorldContext();
+  private ocean: Ocean;
+  private sky = createSky();
+  private boats: Boats;
+  private fish = new Fish();
+  private gulls = new Gulls();
+  private particles = new Particles();
+  private beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private caught: THREE.Mesh;
+  private audio = new AmbientAudio();
+  private journal = new Journal();
+  private gestures: Gestures;
+  private hud: Hud;
+  private quality: Quality;
+  private autopilot = new Autopilot();
+  private prey: { school: Fish['schools'][number]; done: boolean } | null = null;
+  private acc = 0;
+  private time = 0;
+  private idle = 0;
+  private last = 0;
+  private lastBeat = 0;
+  private place = '';
+  private caughtTime = 0;
+
+  constructor(private el: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const R = this.renderer;
+    R.toneMapping = THREE.NeutralToneMapping;
+    R.shadowMap.enabled = true;
+    R.shadowMap.type = THREE.PCFShadowMap;
+    el.append(R.domElement);
+
+    this.atmosphere = new Atmosphere(this.scene, R);
+    this.atmosphere.sun.castShadow = true;
+    const { heightTex, size } = buildTerrain(this.scene);
+    this.ocean = new Ocean(heightTex, size);
+    const berths = buildMarina(this.ctx);
+    buildPueblo(this.ctx);
+    this.beam = buildCoast(this.ctx).beam;
+    this.boats = new Boats(this.ctx.colliders, berths);
+    this.scene.add(this.sky, this.ctx.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root);
+
+    this.caught = new THREE.Mesh(fishGeo(), worldMaterial({ params: { side: THREE.DoubleSide } }));
+    this.caught.scale.setScalar(0.17);
+    this.caught.rotation.y = Math.PI / 2;
+    this.caught.visible = false;
+    this.model.bill.add(this.caught);
+
+    this.bird = new Bird(this.ctx.colliders);
+    this.bird.perchAt(START, START.yaw);
+    this.bird.onEvent = (e) => this.onBird(e);
+    this.camera = new ChaseCamera(this.ctx.colliders);
+
+    this.gestures = new Gestures(R.domElement, {
+      any: () => { this.idle = 0; this.autopilot.reset(); this.audio.start(); },
+      tap: () => this.bird.tap(),
+      doubleTap: () => this.dive(),
+      hold: () => this.bird.startLanding(),
+    });
+    this.audio.muted = this.journal.data.muted;
+    this.hud = new Hud(el, this.journal, {
+      mute: () => { this.audio.start(); this.audio.setMuted(!this.audio.muted); this.journal.data.muted = this.audio.muted; this.journal.save(); return this.audio.muted; },
+      time: () => this.atmosphere.next().name,
+      photo: () => void this.photo(),
+    });
+    this.quality = new Quality(R, this.atmosphere.sun, () => this.resize());
+    R.setPixelRatio(this.quality.scale);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => { this.audio.suspend(document.hidden); this.last = 0; });
+    this.camera.snap(this.bird);
+  }
+
+  private resize() {
+    const w = this.el.clientWidth || innerWidth, h = this.el.clientHeight || innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.resize(w, h);
+  }
+
+  start() {
+    this.renderer.setAnimationLoop((now: number) => {
+      const raw = this.last ? (now - this.last) / 1000 : 1 / 60;
+      this.last = now;
+      this.quality.sample(raw);
+      this.tick(Math.min(raw, 0.1));
+      this.render();
+    });
+  }
+
+  /** Jeden snímek logiky; fyzika běží pevným krokem, takže let je stejný na 30 i 120 Hz. */
+  tick(dt: number) {
+    const b = this.bird;
+    this.gestures.update();
+    if (this.gestures.active) this.idle = 0; else this.idle += dt;
+    let steer: Steer = this.gestures.steer;
+    if (steer.x || steer.y) { this.idle = 0; this.autopilot.reset(); }
+    // Tažení nahoru vsedě = vzlet
+    if (b.resting && steer.y > 0.45) b.takeOff();
+    const auto = this.idle > IDLE_AUTOPILOT && b.mode === 'flying';
+    if (auto) steer = this.autopilot.steer(b);
+
+    this.acc += dt;
+    while (this.acc >= STEP) {
+      if (b.mode === 'underwater' && this.prey) b.lure = this.prey.done ? null : this.prey.school;
+      b.update(STEP, steer);
+      this.acc -= STEP;
+    }
+    this.time += dt;
+    atmos.uTime.value = this.time;
+    b.time = this.time;
+
+    this.hunt();
+    this.effects(dt);
+    this.discover();
+    this.model.update(dt, b);
+    this.camera.update(dt, b, b.resting ? this.gestures.steer.x : 0);
+    const cam = this.camera.cam;
+    atmos.uUnder.value = cam.position.y < 0 ? 1 : 0;
+    this.atmosphere.update(dt, this.model.root.position);
+    this.ctx.cull(cam.position);
+    this.ocean.update(cam.position);
+    this.ocean.uniforms.uBird.value.set(b.pos.x, Math.max(b.pos.y, 0), b.pos.z, b.pos.y > 0 ? 1 : 0);
+    this.sky.position.copy(cam.position);
+    this.boats.update(this.time);
+    this.fish.update(dt, this.time, b.pos);
+    this.gulls.update(this.time);
+    this.beam.rotation.y = this.time * 0.5;
+    this.beam.material.uniforms.uA!.value = atmos.uNight.value;
+    this.hud.stick(this.gestures, this.gestures.active && !b.resting);
+    this.sound(dt);
+  }
+
+  render() { this.renderer.render(this.scene, this.camera.cam); }
+
+  private onBird(e: BirdEvent) {
+    const { pos } = this.bird;
+    if (e === 'takeoff') { this.hud.started(); this.audio.wing(1.6); }
+    if (e === 'flap') this.audio.wing(1.4);
+    if (e === 'splash-in') { this.particles.splash(pos.x, pos.z, 90, 6.5); this.audio.splash(true); }
+    if (e === 'splash-out') { this.particles.splash(pos.x, pos.z, 70, 5); this.audio.splash(true); }
+    if (e === 'land-water') { this.particles.splash(pos.x, pos.z, 26, 2.4); this.audio.splash(false); }
+  }
+
+  private dive() {
+    const b = this.bird;
+    if (!b.dive()) return;
+    const f = b.forward, k = 4 + b.pos.y * 0.7 + 9;
+    this.prey = { school: this.fish.summon(b.pos.x + f.x * k, b.pos.z + f.z * k), done: false };
+  }
+
+  private hunt() {
+    const b = this.bird, p = this.prey;
+    if (!p || p.done || b.mode !== 'underwater') return;
+    const s = p.school;
+    if (Math.hypot(s.x - b.pos.x, s.y - b.pos.y, s.z - b.pos.z) > 2.6) return;
+    p.done = true;
+    s.scare = 1;
+    const first = this.journal.catch(s.species.id);
+    this.hud.toast(s.species.name, first ? 'Nový druh v deníku' : `Už ${this.journal.data.fish[s.species.id]}×`);
+    this.audio.chime();
+    this.caught.visible = true;
+    this.caughtTime = 9;
+  }
+
+  private effects(dt: number) {
+    const b = this.bird, P = this.particles, { pos } = b;
+    if ((this.caughtTime -= dt) < 0) this.caught.visible = false;
+    if (b.mode === 'underwater' && Math.random() < dt * 32) P.emit(pos.x + Math.random() * 0.4 - 0.2, pos.y + 0.1, pos.z + Math.random() * 0.4 - 0.2, 0, 0.6, 0, 1.3, 0.05 + Math.random() * 0.06, 0.8);
+    // Konečky křídel brázdí hladinu
+    if (b.mode === 'flying' && pos.y < 1.5 && terrainHeight(pos.x, pos.z) < -0.4 && Math.random() < dt * 45 * (1.6 - pos.y)) {
+      const s = Math.random() < 0.5 ? -1 : 1, cx = Math.cos(b.yaw) * s * 0.9, cz = -Math.sin(b.yaw) * s * 0.9;
+      P.emit(pos.x + cx, 0.06, pos.z + cz, cx * 0.7, 0.9 + Math.random() * 1.1, cz * 0.7, 0.5, 0.05 + Math.random() * 0.05);
+    }
+    const w = atmos.uSunColor.value.clone().multiplyScalar(0.5).add(atmos.uHorizon.value.clone().multiplyScalar(0.6));
+    P.update(dt, this.renderer.domElement.height * 0.8, w);
+    // Zvuk křídel při každém záběru
+    const beat = Math.floor((b.flapPhase + 1.2) / (Math.PI * 2));
+    if (beat !== this.lastBeat) { this.lastBeat = beat; if (b.airborne && b.flap > 0.25) this.audio.wing(b.flap * 0.7); }
+  }
+
+  private discover() {
+    const { pos, resting } = this.bird, p = placeAt(pos.x, pos.z);
+    if (this.time < 2 || (resting && !this.journal.data.places.length)) return;
+    if (!p) { this.place = ''; return; }
+    if (p.id === this.place) return;
+    this.place = p.id;
+    if (this.journal.visit(p.id)) { this.hud.toast(p.name, p.note); this.audio.chime(); }
+  }
+
+  private sound(dt: number) {
+    const b = this.bird, { x, y, z } = b.pos, h = terrainHeight(x, z), near = (id: string) => { const p = PLACES.find((q) => q.id === id)!; return clamp01(1.25 - Math.hypot(x - p.x, z - p.z) / p.r); };
+    this.audio.update(dt, {
+      speed: b.speed, altitude: Math.max(0, y - Math.max(h, 0)), shore: clamp01(1 - Math.abs(h + 1) / 7), pines: Math.max(near('pinar'), near('isla') * 0.4, near('cala') * 0.5),
+      marina: near('marina'), underwater: this.camera.cam.position.y < 0, resting: b.resting, night: atmos.uNight.value,
+    });
+  }
+
+  private async photo() {
+    this.render(); // buffer je platný jen hned po vykreslení
+    const blob = await new Promise<Blob | null>((ok) => this.renderer.domElement.toBlob(ok, 'image/jpeg', 0.93));
+    this.hud.flash();
+    if (!blob) return;
+    const file = new File([blob], 'cormorant.jpg', { type: 'image/jpeg' });
+    try {
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  /** Jen pro ladění a snímky (viz scripts/shots.mjs). */
+  debugSet(o: { x: number; y: number; z: number; yaw: number; time?: string; fly?: boolean }) {
+    if (o.time) this.atmosphere.index = TIMES.findIndex((t) => t.id === o.time);
+    this.bird.perchAt(o, o.yaw);
+    if (o.fly !== false) this.bird.tap();
+    this.camera.snap(this.bird);
+    this.atmosphere.update(100, this.model.root.position);
+  }
+}

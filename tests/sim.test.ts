@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { Autopilot } from '../src/sim/autopilot';
+import { Bird, TUNING } from '../src/sim/bird';
+import { Colliders } from '../src/sim/colliders';
+import { PLACES } from '../src/sim/places';
+import { FARO, inlandPoint, terrainHeight } from '../src/sim/terrain';
+
+const DT = 1 / 60;
+const idle = { x: 0, y: 0, brake: false };
+function flying(x = 0, y = 10, z = 300, yaw = Math.PI / 2) {
+  const world = new Colliders(), b = new Bird(world);
+  b.perchAt({ x, y, z }, yaw);
+  b.tap();
+  return { b, world };
+}
+const run = (b: Bird, s: number, steer = idle) => { for (let i = 0; i < s * 60; i++) b.update(DT, steer); };
+
+describe('svět', () => {
+  it('má moře na jihu, pevninu na severu a maják na útesu', () => {
+    expect(terrainHeight(0, 400)).toBeLessThan(-8);
+    expect(terrainHeight(0, -400)).toBeGreaterThan(5);
+    expect(terrainHeight(FARO.x, FARO.z)).toBeGreaterThan(30);
+  });
+  it('inlandPoint leží na pevnině', () => {
+    for (let x = -330; x < 180; x += 30) {
+      const p = inlandPoint(x, 50);
+      expect(terrainHeight(p.x, p.z)).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('let', () => {
+  it('bez dotyku letí rovně cestovní rychlostí', () => {
+    const { b } = flying();
+    run(b, 12);
+    expect(Math.abs(b.bank)).toBeLessThan(0.02);
+    expect(Math.abs(b.pitch)).toBeLessThan(0.03);
+    expect(b.speed).toBeCloseTo(TUNING.cruise, 0);
+  });
+  it('nejdřív se nakloní, potom zatočí doprava', () => {
+    const { b } = flying();
+    run(b, 5);
+    const yaw = b.yaw;
+    run(b, 0.12, { x: 1, y: 0, brake: false });
+    expect(b.bank).toBeGreaterThan(0.08);
+    expect(Math.abs(b.yaw - yaw)).toBeLessThan(0.03);
+    run(b, 1, { x: 1, y: 0, brake: false });
+    expect(b.yaw).toBeLessThan(yaw - 0.4);
+  });
+  it('v klesání zrychlí a nad vodou se sám srovná', () => {
+    const { b } = flying(0, 60);
+    run(b, 2.2, { x: 0, y: -1, brake: false });
+    expect(b.speed).toBeGreaterThan(TUNING.cruise + 2);
+    run(b, 6, { x: 0, y: -1, brake: false });
+    expect(b.mode).toBe('flying');
+    expect(b.pos.y).toBeGreaterThan(0.2);
+    expect(b.pos.y).toBeLessThan(2);
+  });
+  it('nikdy neproletí terénem ani neuteče z mapy', () => {
+    for (let k = 0; k < 12; k++) {
+      const { b, world } = flying(100, 5, 250, (k / 12) * Math.PI * 2);
+      for (let i = 0; i < 150 * 60; i++) {
+        b.update(DT, idle);
+        expect(b.pos.y).toBeGreaterThan(world.solid(b.pos.x, b.pos.z));
+      }
+      expect(Math.hypot(b.pos.x, b.pos.z)).toBeLessThan(1300);
+    }
+  });
+});
+
+describe('stavy', () => {
+  it('potopí se a zase vyletí', () => {
+    const { b } = flying(0, 8);
+    run(b, 2);
+    const events: string[] = [];
+    b.onEvent = (e) => events.push(e);
+    expect(b.dive()).toBe(true);
+    run(b, 12);
+    expect(events).toEqual(['splash-in', 'splash-out']);
+    expect(b.mode).toBe('flying');
+  });
+  it('nad pevninou se nepotápí', () => {
+    expect(flying(0, 40, -400).b.dive()).toBe(false);
+  });
+  it('dosedne na vodu a na nabídnuté místo', () => {
+    const a = flying(0, 6).b;
+    run(a, 2); a.startLanding(); run(a, 12);
+    expect(a.mode).toBe('floating');
+    const { b, world } = flying(0, 6);
+    world.perch(-70, 3, 302);
+    run(b, 2); b.startLanding(); run(b, 12);
+    expect(b.mode).toBe('perched');
+    expect(b.pos.x).toBeCloseTo(-70, 1);
+  });
+  it('autopilot oblétne většinu míst', () => {
+    const { b } = flying(285, 4, 80);
+    const ap = new Autopilot(), seen = new Set<string>();
+    for (let i = 0; i < 420 * 60; i++) {
+      b.update(DT, ap.steer(b));
+      for (const p of PLACES) if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < p.r) seen.add(p.id);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(6);
+  });
+});

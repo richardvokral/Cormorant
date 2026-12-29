@@ -1,0 +1,2 @@
+{ "name": "Cormorant", "short_name": "Cormorant", "lang": "cs", "start_url": "./", "display": "fullscreen", "background_color": "#7fb0cc", "theme_color": "#4f8fbd",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }] }

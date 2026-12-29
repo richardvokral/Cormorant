@@ -1,0 +1,75 @@
+# Cormorant – Mediterranean Escape
+
+Relaxační 3D hra pro mobilní prohlížeč. Hráč je kormorán a létá nad středomořským pobřežím. Žádné životy, skóre, časové limity ani povinné úkoly.
+
+**Test úspěchu:** baví pět minut jen tak létat nad vodou? Když si změna konkuruje s pocitem z letu nebo klidem, vyhrává let a klid.
+
+## Práce s gitem
+
+- Commituj a pushuj **rovnou do aktuální větve**. Žádné pull requesty ani další větve, pokud o ně uživatel neřekne.
+- Malé ucelené commity, zpráva česky, v prvním řádku co se změnilo pro hráče nebo pro kód.
+- Před pushem musí projít `npm run check`.
+- Fotky od uživatele do repa nepatří (jsou na nich lidé). Vizuální směr je popsaný v `docs/vizual.md`.
+
+## Příkazy
+
+| Příkaz | K čemu |
+| --- | --- |
+| `npm run dev` | vývoj, dostupné i z telefonu v síti |
+| `npm run check` | typy, testy a build – povinné před pushem |
+| `npm run build && npm run shots [-- start cala …]` | snímky z pevných míst do `.shots/`, vypíše i počet trojúhelníků |
+| `npm run build && npm run play` | skutečná gesta v běžící hře |
+| `npm run build:single` | celá hra v jednom HTML (`.single/index.html`) |
+
+`shots` a `play` potřebují Playwright; v cloudovém prostředí Claude Code je předinstalovaný, není v závislostech.
+
+**Každou vizuální změnu ověř snímkem a opravdu se na něj podívej.** Adresa s `#debug` zpřístupní `window.game` a nespustí smyčku.
+
+## Technologie
+
+Vite, TypeScript (strict), Three.js s `WebGLRenderer`. Bez Reactu, bez Nextu, bez backendu. Hostování je statické (Vercel pozná Vite sám). Než přidáš závislost, zkus to bez ní.
+
+## Architektura
+
+```
+src/sim/       Čistá logika BEZ importu three: let, terén, vlny, kolize, autopilot, místa. Tady jsou testy.
+src/input/     Gesta → { x, y, brake } + tap / doubleTap / hold
+src/render/    Atmosféra, moře, obloha, materiály, terén, kamera, částice, kvalita
+src/entities/  Kormorán, lodě, rostliny, ryby, rackové
+src/world/     Stavba lokalit: marina, pueblo, coast (pláž, zátoka, maják, ostrov, příroda)
+src/audio/     Syntetizovaný zvuk, žádné soubory
+src/ui/        HUD, deník, styly
+src/game/      Game.ts – jediné místo, kde se vše propojuje
+```
+
+Pravidla:
+
+- `sim/` nesmí importovat `three` ani sahat na DOM.
+- `terrainHeight(x, z)` je jediný zdroj pravdy o tvaru světa. Čte ho fyzika, mesh i shader moře.
+- `WAVES` v `sim/waves.ts` sdílí shader i lodě. Měň jen tam.
+- Ladění letu patří do `TUNING` v `sim/bird.ts`.
+- Všechny světové materiály vytváří `worldMaterial()`. Jinak objekt nedostane opar a za soumraku bude svítit.
+- Barva oblohy, odrazu a oparu pochází ze `skyBase()` v `render/atmosphere.ts`.
+- Kdo postaví něco pevného, zaregistruje to v `ctx.colliders`: `box` pro budovy, `pole` pro tenké věci, `perch` pro místo k přistání.
+- Svět je deterministický: ve stavbě světa `rng(seed)`, nikdy `Math.random()`.
+
+## Souřadnice
+
+Metry. +x východ, +z jih (moře), hladina y = 0. `yaw` jako v Three.js: dopředu = (-sin, 0, -cos), kladný doleva. `bank` kladný doprava. Mapa je zhruba 2 × 2 km kolem počátku.
+
+## Výkon
+
+- Cíl: 60 FPS na novějších telefonech, stabilních 30 na slabších. `Quality` snižuje rozlišení a nakonec vypne stíny.
+- Rozpočet na snímek včetně stínů: do 1,4 mil. trojúhelníků a 320 draw calls. Hlídej výpis `npm run shots`.
+- Opakované věci přes `ctx.scatter()` (instance po buňkách), drobnosti s `maxDist`.
+- Žádné alokace v horkých smyčkách, pokud to jde. Žádný post-processing bez měření na telefonu.
+
+## Styl
+
+- UI česky, názvy míst španělsky. Texty krátké a klidné.
+- Komentáře česky a jen tam, kde vysvětlují proč.
+- UI minimální: nic, co by zakrývalo výhled.
+
+## Kam dál
+
+Viz `docs/roadmap.md`. Aktualizuj ho, když něco dokončíš.
