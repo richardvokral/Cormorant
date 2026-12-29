@@ -10,6 +10,19 @@ const ICON = {
 };
 const el = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 
+const HOW = [
+  ['Táhni prstem', 'Do stran zatáčíš, nahoru stoupáš, dolů klesáš. Když pustíš, let se srovná.'],
+  ['Klepni', 'Vzlétne, nebo za letu silněji zabere křídly.'],
+  ['Dvakrát klepni nad pevninou', 'Přistane a začne si sušit křídla.'],
+  ['Dvakrát klepni nízko nad vodou', 'Dosedne na hladinu a odpočívá.'],
+  ['Dvakrát klepni výš nad vodou', 'Složí křídla a střemhlav se vrhne pro rybu.'],
+  ['Bílý kroužek', 'Míříš na loď, kůl, střechu nebo skálu. Dvakrát klepni a dosedne přesně tam. Na plachetnici se svezeš.'],
+  ['Na hladině', 'Klepnutím vzlétne, dvojím klepnutím se potopí.'],
+  ['Vsedě', 'Táhni do stran a rozhlédneš se.'],
+  ['Nedělej nic', 'Po chvíli letí sám na vyhlídkovou trasu.'],
+] as const;
+const KEYS = 'Na počítači: šipky nebo WASD, mezerník místo klepnutí, E místo dvojího klepnutí.';
+
 export interface HudActions { mute(): boolean; time(): string; photo(): void }
 
 export class Hud {
@@ -55,8 +68,8 @@ export class Hud {
     this.root.classList.add('flying');
     const touch = matchMedia('(pointer: coarse)').matches;
     this.hints = touch
-      ? ['Táhni prstem kamkoliv a zatáčej', 'Klepni a kormorán zabere křídly', 'Dvakrát klepni nad vodou a potopí se', 'Podrž prst na místě a přistane']
-      : ['Táhni myší, nebo použij šipky', 'Klik nebo mezerník: zabere křídly', 'Dvojklik nebo E nad vodou: potopení', 'Podrž tlačítko nebo Q: přistání'];
+      ? ['Táhni prstem kamkoliv a zatáčej', 'Klepni a kormorán zabere křídly', 'Dvakrát klepni a přistane: na zemi, na vodě i na lodi', 'Dvakrát klepni výš nad mořem a loví ryby']
+      : ['Táhni myší, nebo použij šipky', 'Klik nebo mezerník: zabere křídly', 'Dvojklik nebo E: přistání na zemi, na vodě i na lodi', 'Dvojklik výš nad mořem: lov ryb'];
     clearTimeout(this.hintTimer);
     this.hintTimer = window.setTimeout(() => this.nextHint(), 1500);
   }
@@ -91,7 +104,7 @@ export class Hud {
       const n = d.fish[s.id] ?? 0;
       return n ? `<li><i style="background:#${s.color.toString(16).padStart(6, '0')}"></i><b>${s.name}</b><span>${n}×</span></li>` : '<li class="no"><i></i><b>?</b><span></span></li>';
     }).join('');
-    this.q('.page').innerHTML = `<h2>Cestovní deník</h2><h3>Místa ${d.places.length}/${PLACES.length}</h3><ul>${places}</ul><h3>Ryby ${Object.keys(d.fish).length}/${SPECIES.length}</h3><ul class="fish">${fish}</ul>`;
+    this.q('.page').innerHTML = `<h2>Cestovní deník</h2><h3>Jak létat</h3><dl>${HOW.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="keys">${KEYS}</p><h3>Místa ${d.places.length}/${PLACES.length}</h3><ul>${places}</ul><h3>Ryby ${Object.keys(d.fish).length}/${SPECIES.length}</h3><ul class="fish">${fish}</ul>`;
     this.q('.book').hidden = false;
   }
 }

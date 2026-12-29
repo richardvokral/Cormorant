@@ -25,7 +25,7 @@ export function fanPalm(seed: number, h = 10) {
       g.tri([mx + Math.sin(b) * w, 0.07, mz - Math.cos(b) * w], [mx - Math.sin(b) * w, 0.03, mz + Math.cos(b) * w], [L + Math.cos(b) * R, -0.24 - Math.abs(k) * 0.03, Math.sin(b) * R], col, 0.09, 0.16);
     }
   }
-  return g.build();
+  return g.build(30);
 }
 
 /** Datlová palma s dlouhými zpeřenými listy. */
@@ -55,13 +55,13 @@ export function pine(seed: number) {
   const r = rng(seed), g = new Geo(r);
   g.jitter = 0.13;
   const h = 6.5, lean = r.range(-0.5, 0.5);
-  g.rod([0, -0.6, 0], [lean * 0.5, h * 0.55, 0], 0.26, 0x7a5943, 6).rod([lean * 0.5, h * 0.55, 0], [lean * 1.4, h, 0.2], 0.18, 0x82604a, 5);
-  g.rod([lean * 0.5, h * 0.55, 0], [lean + 1.5, h - 0.2, -0.7], 0.11, 0x82604a).rod([lean * 0.5, h * 0.6, 0], [lean - 1.4, h - 0.1, 0.8], 0.11, 0x82604a);
-  const cols = [0x4f6b33, 0x5b7a3a, 0x46602f, 0x67853f];
-  g.blob(lean * 1.4, h + 0.7, 0.2, 2.4, 1.05, 2.3, r.pick(cols), 0.2, 1, 0.05);
+  g.rod([0, -0.6, 0], [lean * 0.5, h * 0.55, 0], 0.26, 0x86705c, 6).rod([lean * 0.5, h * 0.55, 0], [lean * 1.4, h, 0.2], 0.18, 0x8d755f, 5);
+  g.rod([lean * 0.5, h * 0.55, 0], [lean + 1.5, h - 0.2, -0.7], 0.11, 0x8d755f).rod([lean * 0.5, h * 0.6, 0], [lean - 1.4, h - 0.1, 0.8], 0.11, 0x8d755f);
+  const cols = [0x55733a, 0x638443, 0x4a6733, 0x728f4a];
+  g.crown(lean * 1.4, h + 0.75, 0.2, 2.3, 1.0, 2.2, cols, 20, 1.75, 0.05);
   for (let i = 0; i < 5; i++) {
     const a = i * 1.257 + r.range(-0.3, 0.3);
-    g.blob(lean * 1.2 + Math.cos(a) * 1.8, h + r.range(0, 0.6), Math.sin(a) * 1.8, 1.35, 0.7, 1.3, r.pick(cols), 0.24, 1, 0.05);
+    g.crown(lean * 1.2 + Math.cos(a) * 1.8, h + r.range(0, 0.6), Math.sin(a) * 1.8, 1.4, 0.75, 1.35, cols, 11, 1.5, 0.05);
   }
   return g.build();
 }
@@ -69,8 +69,8 @@ export function pine(seed: number) {
 export function bush(seed: number) {
   const r = rng(seed), g = new Geo(r);
   g.jitter = 0.16;
-  const cols = [0x5e6b38, 0x707a42, 0x4f5f34, 0x84834a];
-  for (let i = 0; i < 6; i++) g.blob(r.range(-0.7, 0.7), r.range(0.1, 0.4), r.range(-0.7, 0.7), r.range(0.5, 0.95), r.range(0.4, 0.75), r.range(0.5, 0.95), r.pick(cols), 0.22, 0, 0.012);
+  const cols = seed % 2 ? [0x6d7c42, 0x82904f, 0x5c6c3a, 0x969356] : [0x52703a, 0x64843f, 0x456033, 0x76914c];
+  for (let i = 0; i < 3; i++) g.crown(r.range(-0.6, 0.6), r.range(0.2, 0.45), r.range(-0.6, 0.6), r.range(0.6, 0.95), r.range(0.5, 0.75), r.range(0.6, 0.95), cols, 9, 0.95, 0.012);
   return g.build();
 }
 
@@ -84,20 +84,20 @@ export function grassTuft(seed: number) {
   return g.build();
 }
 
-export function rock(seed: number) {
-  const r = rng(seed), g = new Geo(r);
-  g.jitter = 0.08;
-  g.blob(0, 0, 0, 1, 0.72, 0.85, r.pick([0xc7a273, 0xb8936a, 0xcdb088]), 0.26, 1);
-  return g.build();
+/** `detail` 4 zblízka, 1 do dálky – stejné semínko dává stejný tvar. */
+export function rock(seed: number, detail = 4, crease = 30) {
+  const g = new Geo(rng(seed));
+  return g.boulder(detail, [0xd0a877, 0xc39a6c, 0xd6b78c][seed % 3]!).build(crease);
 }
 
 /** Starý olivovník na trávníku v přístavu. */
-export function oliveTree(g: Geo, x: number, y: number, z: number) {
+export function oliveTree(g: Geo, leaves: Geo, x: number, y: number, z: number) {
   const r = rng(77);
+  leaves.at(x, y, z);
   g.at(x, y, z);
   g.rod([0, -0.3, 0], [0.4, 1.7, 0.1], 0.55, 0x6d5c4b, 7).rod([0.3, 1.4, 0], [-1.5, 3.2, 0.4], 0.3, 0x6d5c4b, 6).rod([0.4, 1.5, 0], [1.8, 3.4, -0.5], 0.3, 0x64533f, 6);
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4, d = Math.sqrt(i / 11) * 2.5;
-    g.blob(Math.cos(a) * d, 4.4 + r.range(-0.7, 0.9), Math.sin(a) * d, r.range(1.3, 1.8), r.range(1.1, 1.5), r.range(1.3, 1.8), r.pick([0x55643f, 0x64734a, 0x4a5838]), 0.22, 1, 0.03);
+    leaves.crown(Math.cos(a) * d, 4.4 + r.range(-0.7, 0.9), Math.sin(a) * d, r.range(1.3, 1.8), r.range(1.1, 1.5), r.range(1.3, 1.8), [0x66774c, 0x7a8b5e, 0x566640], 16, 1.5, 0.03);
   }
 }

@@ -10,7 +10,7 @@ export function fishGeo() {
   g.loft([[0.42, 0, 0.012, 0.03, W], [0.2, 0, 0.055, 0.12, W], [-0.1, 0, 0.085, 0.17, W], [-0.36, 0, 0.05, 0.1, B], [-0.5, 0, 0.012, 0.02, B]], 6);
   g.tri([0, 0, 0.38], [0, 0.17, 0.62], [0, 0, 0.54], B).tri([0, 0, 0.38], [0, 0, 0.54], [0, -0.17, 0.62], B);
   g.tri([0, 0.15, -0.12], [0, 0.27, 0.08], [0, 0.11, 0.2], B);
-  return g.build();
+  return g.build(50);
 }
 
 interface School { x: number; y: number; z: number; home: V3; species: Species; scare: number; fish: { a: number; r: number; h: number; sp: number }[] }
@@ -91,7 +91,7 @@ export class Gulls {
     b.loft([[0.34, 0, 0.06, 0.012, W], [0.1, 0, 0.075, 0.07, W], [-0.12, 0, 0.075, 0.075, W], [-0.25, 0.02, 0.04, 0.045, W], [-0.36, 0, 0.006, 0.01, 0xe0a02c]], 6);
     g.quad([0, 0, 0.1], [0.4, 0.06, 0.06], [0.4, 0.06, -0.12], [0, 0, -0.1], 0xb4bcc2).tri([0.4, 0.06, 0.06], [0.82, 0, 0.12], [0.4, 0.06, -0.12], 0x9aa4ab).tri([0.68, 0.02, 0.1], [0.84, 0, 0.13], [0.68, 0.02, 0.02], 0x20242a);
     const mat = worldMaterial({ params: { side: THREE.DoubleSide } });
-    this.body = new THREE.InstancedMesh(b.build(), mat, this.flocks.length);
+    this.body = new THREE.InstancedMesh(b.build(50), mat, this.flocks.length);
     this.wings = new THREE.InstancedMesh(g.build(), mat, this.flocks.length * 2);
     this.body.frustumCulled = this.wings.frustumCulled = false;
     this.group.add(this.body, this.wings);

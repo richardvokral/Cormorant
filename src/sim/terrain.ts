@@ -99,6 +99,7 @@ export function terrainHeight(x: number, z: number): number {
     }
     if (rough > 0.01 && d < 120) {
       const crag = ridged(x * 0.045, z * 0.045, 2) - 0.55;
+      h += (noise(x * 0.13, z * 0.13) * 1.1 + noise(x * 0.29, z * 0.29) * 0.5) * rough * smoothstep(0, 6, d) * (1 - smoothstep(40, 90, d));
       h += crag * rough * Math.min(cliff * 0.42, 11) * smoothstep(1, 14, d) * (1 - smoothstep(45, 110, d));
     }
     if (d > 25) h += fbm(x * 0.03, z * 0.03, 2) * 1.6 * smoothstep(25, 90, d) * (0.35 + 0.65 * rough);
@@ -120,13 +121,13 @@ export function terrainHeight(x: number, z: number): number {
     const basin = inX * smoothstep(-2, 3, z) * (1 - smoothstep(150, 185, z));
     h = lerp(h, Math.min(h, -4), basin);
   }
-  if (x > 200 && x < 535 && z > 10 && z < 200) h = Math.max(h, 3.3 - Math.max(0, distToBreakwater(x, z) - 4) * 0.8);
+  if (x > 200 && x < 535 && z > 10 && z < 200) h = Math.max(h, 2.7 - Math.max(0, distToBreakwater(x, z) - 2) * 0.72);
 
   const ix = x - ISLA.x, iz = z - ISLA.z;
   if (ix * ix + iz * iz < 200 * 200) {
     const r = Math.hypot(ix * 0.82, iz * 1.15) + fbm(x * 0.03, z * 0.03, 3) * 16;
     const t = 1 - r / ISLA.r;
-    h = Math.max(h, t > 0 ? ISLA.h * (0.3 * smoothstep(0, 0.14, t) + 0.7 * Math.pow(t, 1.25)) + (ridged(x * 0.05, z * 0.05, 2) - 0.5) * 9 * smoothstep(0, 0.2, t) : t * 34);
+    h = Math.max(h, t > 0 ? ISLA.h * (0.3 * smoothstep(0, 0.14, t) + 0.7 * Math.pow(t, 1.25)) + ((ridged(x * 0.05, z * 0.05, 2) - 0.5) * 11 + noise(x * 0.13, z * 0.13) * 1.3) * smoothstep(0, 0.2, t) : t * 34);
   }
   for (const [sx, sz, sr, sh] of STACKS) {
     const dx = x - sx, dz = z - sz;

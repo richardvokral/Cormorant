@@ -14,7 +14,7 @@ import { createSky } from '../render/sky';
 import { buildTerrain } from '../render/terrainMesh';
 import { Autopilot } from '../sim/autopilot';
 import { Bird, type BirdEvent, type Steer } from '../sim/bird';
-import { clamp01 } from '../sim/math';
+import { clamp01, damp } from '../sim/math';
 import { PLACES, placeAt } from '../sim/places';
 import { terrainHeight } from '../sim/terrain';
 import { Hud } from '../ui/hud';
@@ -50,6 +50,7 @@ export class Game {
   private quality: Quality;
   private autopilot = new Autopilot();
   private prey: { school: Fish['schools'][number]; done: boolean } | null = null;
+  private terrainLod: (cam: THREE.Vector3) => void;
   private acc = 0;
   private time = 0;
   private idle = 0;
@@ -57,6 +58,7 @@ export class Game {
   private lastBeat = 0;
   private place = '';
   private caughtTime = 0;
+  private marker = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 
   constructor(private el: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -68,13 +70,15 @@ export class Game {
 
     this.atmosphere = new Atmosphere(this.scene, R);
     this.atmosphere.sun.castShadow = true;
-    const { heightTex, size } = buildTerrain(this.scene);
+    const { heightTex, size, update } = buildTerrain(this.scene);
+    this.terrainLod = update;
     this.ocean = new Ocean(heightTex, size);
     const berths = buildMarina(this.ctx);
     buildPueblo(this.ctx);
     this.beam = buildCoast(this.ctx).beam;
     this.boats = new Boats(this.ctx.colliders, berths);
-    this.scene.add(this.sky, this.ctx.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root);
+    this.scene.add(this.sky, this.ctx.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root, this.marker);
+    this.marker.renderOrder = 9;
 
     this.caught = new THREE.Mesh(fishGeo(), worldMaterial({ params: { side: THREE.DoubleSide } }));
     this.caught.scale.setScalar(0.17);
@@ -90,7 +94,7 @@ export class Game {
     this.gestures = new Gestures(R.domElement, {
       any: () => { this.idle = 0; this.autopilot.reset(); this.audio.start(); },
       tap: () => this.bird.tap(),
-      doubleTap: () => this.dive(),
+      doubleTap: () => this.act(),
       hold: () => this.bird.startLanding(),
     });
     this.audio.muted = this.journal.data.muted;
@@ -135,13 +139,15 @@ export class Game {
     const auto = this.idle > IDLE_AUTOPILOT && b.mode === 'flying';
     if (auto) steer = this.autopilot.steer(b);
 
+    // Lodě před ptákem: kdo na nich sedí, veze se bez zpoždění
+    this.time += dt;
+    this.boats.update(this.time);
     this.acc += dt;
     while (this.acc >= STEP) {
       if (b.mode === 'underwater' && this.prey) b.lure = this.prey.done ? null : this.prey.school;
       b.update(STEP, steer);
       this.acc -= STEP;
     }
-    this.time += dt;
     atmos.uTime.value = this.time;
     b.time = this.time;
 
@@ -154,16 +160,28 @@ export class Game {
     atmos.uUnder.value = cam.position.y < 0 ? 1 : 0;
     this.atmosphere.update(dt, this.model.root.position);
     this.ctx.cull(cam.position);
+    this.terrainLod(cam.position);
     this.ocean.update(cam.position);
     this.ocean.uniforms.uBird.value.set(b.pos.x, Math.max(b.pos.y, 0), b.pos.z, b.pos.y > 0 ? 1 : 0);
     this.sky.position.copy(cam.position);
-    this.boats.update(this.time);
+    this.markTarget(dt);
     this.fish.update(dt, this.time, b.pos);
     this.gulls.update(this.time);
     this.beam.rotation.y = this.time * 0.5;
     this.beam.material.uniforms.uA!.value = atmos.uNight.value;
     this.hud.stick(this.gestures, this.gestures.active && !b.resting);
     this.sound(dt);
+  }
+
+  /** Tichý kroužek na místě, kam by pták po dvojkliku dosedl. */
+  private markTarget(dt: number) {
+    const p = this.idle > IDLE_AUTOPILOT ? null : this.bird.aim(), m = this.marker, mat = m.material as THREE.MeshBasicMaterial;
+    if (p) {
+      m.position.set(p.x, p.y + 0.12, p.z);
+      m.scale.setScalar(0.75 + Math.sin(this.time * 3.5) * 0.08 + m.position.distanceTo(this.camera.cam.position) * 0.012);
+    }
+    mat.opacity = damp(mat.opacity, p ? 0.8 : 0, p ? 5 : 9, dt);
+    m.visible = mat.opacity > 0.02;
   }
 
   render() { this.renderer.render(this.scene, this.camera.cam); }
@@ -177,9 +195,10 @@ export class Game {
     if (e === 'land-water') { this.particles.splash(pos.x, pos.z, 26, 2.4); this.audio.splash(false); }
   }
 
-  private dive() {
+  /** Dvojklik: přistání, nebo lov – rozhoduje pták podle výšky a toho, kam míří. */
+  private act() {
     const b = this.bird;
-    if (!b.dive()) return;
+    if (b.act() !== 'dive') return;
     const f = b.forward, k = 4 + b.pos.y * 0.7 + 9;
     this.prey = { school: this.fish.summon(b.pos.x + f.x * k, b.pos.z + f.z * k), done: false };
   }

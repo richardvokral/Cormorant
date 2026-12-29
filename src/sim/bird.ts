@@ -4,7 +4,8 @@
  * Yaw odpovídá Three.js: dopředu = (-sin yaw, 0, -cos yaw), kladný yaw = doleva. Bank kladný = doprava.
  */
 import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle, type V3 } from './math';
-import type { Colliders } from './colliders';
+import type { Colliders, Perch } from './colliders';
+import { terrainHeight } from './terrain';
 import { waveHeight } from './waves';
 
 /** Všechny konstanty pocitu z letu na jednom místě – tady se ladí. */
@@ -28,6 +29,8 @@ export const TUNING = {
   burstSpeed: 7,
   burstLift: 3.2,
   minDiveDepth: 2.2,
+  /** Dvojklik nad vodou: níž než tohle = dosednutí na hladinu, výš = lov. */
+  diveHeight: 4.5,
   underwaterTime: 4.5,
 };
 
@@ -54,7 +57,13 @@ export class Bird {
 
   private bankVel = 0;
   private pitchVel = 0;
-  private land?: { p0: V3; v0: V3; p1: V3; v1: V3; t: number; T: number; water: boolean; yaw0: number; yaw1: number };
+  private land?: { p0: V3; v0: V3; p1: V3; v1: V3; t: number; T: number; water: boolean; yaw1: number };
+  /** Místo, na kterém pták sedí nebo na něj míří. Loď pod ním se může hýbat. */
+  private seat: Perch | null = null;
+  private seatHeading = 0;
+  private tapHeight = 0;
+  private airTime = 0;
+  private tookOffFrom: Mode = 'perched';
 
   constructor(private world: Colliders) {}
 
@@ -76,11 +85,13 @@ export class Bird {
   perchAt(p: V3, yaw: number) {
     Object.assign(this.pos, p);
     this.yaw = yaw;
+    this.seat = null;
     this.pitch = this.bank = this.speed = this.bankVel = this.pitchVel = 0;
     this.set('perched');
   }
 
   tap() {
+    this.tapHeight = this.pos.y;
     if (this.resting) this.takeOff();
     else if (this.mode === 'flying' || this.mode === 'landing') {
       this.set('flying');
@@ -90,6 +101,9 @@ export class Bird {
   }
 
   takeOff() {
+    this.tookOffFrom = this.mode;
+    this.airTime = 0;
+    this.seat = null;
     this.set('flying');
     this.pos.y += 0.3;
     this.speed = 8;
@@ -97,6 +111,41 @@ export class Bird {
     this.pitchVel = 0.6;
     this.burst = 1;
     this.onEvent('takeoff');
+  }
+
+  /**
+   * Dvojklik: jedna akce podle situace. Míří-li pták na loď, kůl nebo skálu, dosedne tam. Nad vodou
+   * rozhoduje výška (nízko = na hladinu, výš = lov), nad pevninou přistane na zem.
+   */
+  act(): 'dive' | 'land' | null {
+    if (this.mode === 'floating') return this.dive() ? 'dive' : null;
+    if (this.mode !== 'flying') return null;
+    // První klepnutí dvojkliku ho právě zvedlo: z hladiny se potápí, z bidýlka prostě letí
+    if (this.airTime < 0.45) {
+      if (this.tookOffFrom === 'floating') return this.dive() ? 'dive' : null;
+      return null;
+    }
+    this.burst = 0;
+    const height = Math.min(this.pos.y, this.tapHeight);
+    if (!this.aim() && height > TUNING.diveHeight && this.dive()) return 'dive';
+    this.startLanding();
+    return 'land';
+  }
+
+  /** Místo k přistání, na které pták právě míří. */
+  aim(): Perch | null {
+    if (this.mode !== 'flying') return null;
+    const { pos } = this, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    let best: Perch | null = null, score = 1e9;
+    for (const p of this.world.perches) {
+      const dx = p.x - pos.x, dz = p.z - pos.z, ahead = dx * fx + dz * fz;
+      if (ahead < 7 || ahead > 58 || p.y > pos.y + 7 || pos.y - p.y > ahead * 1.1) continue;
+      const side = Math.abs(dx * -fz + dz * fx);
+      if (side > 1.8 + ahead * 0.13) continue;
+      const s = ahead + side * 5 + Math.abs(p.y - pos.y) * 1.5;
+      if (s < score) { score = s; best = p; }
+    }
+    return best;
   }
 
   /** Vrací false, když tu potopení nejde (pevnina, mělčina, moc vysoko). */
@@ -111,33 +160,39 @@ export class Bird {
     return true;
   }
 
-  /** Najde nejbližší rozumné místo před ptákem, jinak dosedne na vodu nebo zem před sebou. */
+  /** Volné, co nejrovnější místo před ptákem: zem, nebo hladina. Na střechu míří na hřeben. */
+  private groundAhead(): { p: V3; perch?: Perch } {
+    const { pos } = this, d0 = 20 + Math.min(Math.max(pos.y - Math.max(terrainHeight(pos.x, pos.z), 0), 0), 60) * 1.3;
+    let best: V3 = { x: pos.x, y: 0, z: pos.z }, score = 1e9;
+    for (const a of [0, 0.22, -0.22, 0.5, -0.5]) for (const k of [1, 1.35, 0.75]) {
+      const yaw = this.yaw + a, d = d0 * k, x = pos.x - Math.sin(yaw) * d, z = pos.z - Math.cos(yaw) * d;
+      const h = this.world.solid(x, z), t = terrainHeight(x, z);
+      let s = Math.abs(a) * 9 + Math.abs(k - 1) * 6;
+      if (h > -0.25) s += Math.hypot(terrainHeight(x + 1.5, z) - t, terrainHeight(x, z + 1.5) - t) * 12;
+      if (h > t + 0.3) s += 60;
+      this.world.eachPoleNear(x, z, (p) => { if (Math.hypot(p.x - x, p.z - z) < p.r + 1.2) s += 40; });
+      if (s < score) { score = s; best = { x, y: h < -0.25 ? 0 : Math.max(h, 0.05), z }; }
+    }
+    if (score >= 60) {
+      let near: Perch | undefined, nd = 40;
+      for (const p of this.world.perches) { const d = Math.hypot(p.x - best.x, p.z - best.z); if (d < nd) { nd = d; near = p; } }
+      if (near) return { p: near, perch: near };
+    }
+    return { p: best };
+  }
+
   startLanding() {
     if (this.mode !== 'flying') return;
-    const { pos } = this;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    let best: { p: V3; yaw?: number } | null = null, score = 95;
-    for (const p of this.world.perches) {
-      const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz);
-      if (d < 9 || d > 95 || p.y > pos.y + 14) continue;
-      const cos = (dx * fx + dz * fz) / d;
-      if (cos < 0.45) continue;
-      const s = d + (1 - cos) * 110 + Math.max(0, p.y - pos.y) * 3;
-      if (s < score) { score = s; best = { p, yaw: p.yaw }; }
-    }
-    let water = false, p1: V3;
-    if (best) p1 = { ...best.p };
-    else {
-      const d = 20 + Math.min(pos.y, 60) * 1.3;
-      const x = pos.x + fx * d, z = pos.z + fz * d, h = this.world.solid(x, z);
-      water = h < -0.25;
-      p1 = { x, y: water ? 0 : Math.max(h, 0.05), z };
-    }
+    const { pos } = this, aimed = this.aim();
+    const { p, perch } = aimed ? { p: aimed, perch: aimed } : this.groundAhead();
+    this.seat = perch ?? null;
+    this.seatHeading = perch?.heading ?? 0;
+    const p1: V3 = { x: p.x, y: p.y, z: p.z }, water = !perch && this.world.solid(p.x, p.z) < -0.25;
     const dx = p1.x - pos.x, dz = p1.z - pos.z, dist = Math.hypot(dx, dz) || 1;
     const T = clamp(Math.hypot(dist, p1.y - pos.y) / 9, 1.3, 9);
     const f = this.forward;
     this.land = {
-      p0: { ...pos }, p1, t: 0, T, water, yaw0: this.yaw, yaw1: best?.yaw ?? Math.atan2(-dx, -dz),
+      p0: { ...pos }, p1, t: 0, T, water, yaw1: perch?.yaw ?? Math.atan2(-dx, -dz),
       v0: { x: f.x * this.speed * T, y: f.y * this.speed * T, z: f.z * this.speed * T },
       v1: { x: (dx / dist) * 4 * T, y: (water ? -0.8 : -1.8) * T, z: (dz / dist) * 4 * T },
     };
@@ -147,9 +202,18 @@ export class Bird {
   update(dt: number, steer: Steer) {
     this.time += dt;
     this.modeTime += dt;
+    this.airTime += dt;
     this.burst = Math.max(0, this.burst - dt * 0.85);
     switch (this.mode) {
-      case 'perched': this.rest(dt); break;
+      case 'perched':
+        this.rest(dt);
+        if (this.seat) {
+          const h = this.seat.heading ?? 0;
+          this.yaw = wrapAngle(this.yaw + h - this.seatHeading);
+          this.seatHeading = h;
+          this.pos.x = this.seat.x; this.pos.y = this.seat.y; this.pos.z = this.seat.z;
+        }
+        break;
       case 'floating':
         this.rest(dt);
         this.pos.y = waveHeight(this.pos.x, this.pos.z, this.time, this.world.solid(this.pos.x, this.pos.z));
@@ -259,6 +323,7 @@ export class Bird {
 
   private updateLanding(dt: number) {
     const l = this.land!;
+    if (this.seat) { l.p1.x = this.seat.x; l.p1.y = this.seat.y; l.p1.z = this.seat.z; }
     l.t = Math.min(1, l.t + dt / l.T);
     // Zpomalení ke konci dráhy
     const u = l.t, u2 = u * u, u3 = u2 * u;
@@ -282,6 +347,7 @@ export class Bird {
     this.pos.x = nx; this.pos.y = ny; this.pos.z = nz;
     if (l.t >= 1) {
       this.bankVel = this.pitchVel = 0;
+      this.seatHeading = this.seat?.heading ?? 0;
       this.set(l.water ? 'floating' : 'perched');
       this.onEvent(l.water ? 'land-water' : 'land');
     }

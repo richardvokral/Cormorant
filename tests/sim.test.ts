@@ -92,6 +92,45 @@ describe('stavy', () => {
     expect(b.mode).toBe('perched');
     expect(b.pos.x).toBeCloseTo(-70, 1);
   });
+  it('dvojklik nad vodou: nízko dosedne, vysoko loví', () => {
+    const low = flying(0, 1.5).b;
+    run(low, 4); run(low, 3, { x: 0, y: -0.6, brake: false });
+    expect(low.pos.y).toBeLessThan(TUNING.diveHeight);
+    low.tap(); run(low, 0.2);
+    expect(low.act()).toBe('land');
+    run(low, 12);
+    expect(low.mode).toBe('floating');
+    // z hladiny se dvojklikem potopí
+    low.tap(); run(low, 0.15);
+    expect(low.act()).toBe('dive');
+
+    const high = flying(0, 14).b;
+    run(high, 2); high.tap(); run(high, 0.2);
+    expect(high.act()).toBe('dive');
+  });
+  it('dvojklik nad pevninou přistane na zem', () => {
+    for (const [x, z] of [[0, -420], [-900, 100], [800, -300]] as const) {
+      const { b, world } = flying(x, terrainHeight(x, z) + 15, z);
+      run(b, 2);
+      expect(b.act()).toBe('land');
+      run(b, 12);
+      expect(b.mode).toBe('perched');
+      expect(b.pos.y).toBeCloseTo(world.solid(b.pos.x, b.pos.z), 1);
+    }
+  });
+  it('dosedne na jedoucí loď a veze se s ní', () => {
+    const { b, world } = flying(0, 9);
+    run(b, 1.5);
+    const deck = world.perch(b.pos.x - 40, 1.2, b.pos.z);
+    deck.heading = 0;
+    expect(b.aim()).toBe(deck);
+    expect(b.act()).toBe('land');
+    for (let i = 0; i < 15 * 60; i++) { deck.x -= 2.5 * DT; deck.heading! += 0.02 * DT; b.update(DT, idle); }
+    expect(b.mode).toBe('perched');
+    expect(Math.hypot(b.pos.x - deck.x, b.pos.z - deck.z)).toBeLessThan(0.01);
+    b.tap();
+    expect(b.mode).toBe('flying');
+  });
   it('autopilot oblétne většinu míst', () => {
     const { b } = flying(285, 4, 80);
     const ap = new Autopilot(), seen = new Set<string>();

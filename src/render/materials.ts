@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ATMOS_GLSL, atmos } from './atmosphere';
+import { detailTexture, leafTexture } from './textures';
 
 interface Opts {
   /** Čte atribut `sway` a ohýbá vrcholy ve větru. */
@@ -9,17 +10,21 @@ interface Opts {
   /** Barva, kterou povrch svítí za soumraku. */
   glow?: number;
   gloss?: boolean;
+  /** Listové karty s průhlednou texturou. */
+  leafy?: boolean;
+  /** Jemná struktura omítky a kamene na rovných plochách. */
+  plaster?: boolean;
   params?: THREE.MeshStandardMaterialParameters;
 }
 
 /** Jediné místo, kde vznikají materiály světa. Přidá atmosférický opar a sdílené uniformy. */
 export function worldMaterial(o: Opts = {}): THREE.Material {
-  const base = { vertexColors: true, ...o.params };
+  const base = { vertexColors: true, ...(o.leafy ? { map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide } : {}), ...o.params };
   const m = o.gloss ? new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05, ...base })
     : new THREE.MeshLambertMaterial(base as THREE.MeshLambertMaterialParameters);
   const glow = { value: new THREE.Color(o.glow ?? 0) };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, atmos, { uGlowCol: glow });
+    Object.assign(s.uniforms, atmos, { uGlowCol: glow, uDetail: { value: detailTexture() } });
     s.vertexShader = s.vertexShader
       .replace('#include <fog_pars_vertex>', `varying vec3 vRel; varying vec3 vWPos; ${o.wind ? 'attribute float sway; uniform float uTime;' : ''}`)
       .replace('#include <fog_vertex>', 'vRel = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz; vWPos = vRel + cameraPosition;')
@@ -32,24 +37,31 @@ export function worldMaterial(o: Opts = {}): THREE.Material {
         #endif
         transformed += vec3(sin(uTime * 1.25 + ph) + 0.4 * sin(uTime * 3.1 + ph * 2.0 + position.x), 0.35 * sin(uTime * 2.3 + position.z * 1.7 + ph), cos(uTime * 0.95 + ph)) * sway;` : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <fog_pars_fragment>', `varying vec3 vRel; varying vec3 vWPos; uniform vec3 uGlowCol; ${ATMOS_GLSL}
+      .replace('#include <fog_pars_fragment>', `varying vec3 vRel; varying vec3 vWPos; uniform vec3 uGlowCol; uniform sampler2D uDetail; ${ATMOS_GLSL}
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float h31(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-        float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); vec2 e = vec2(0, 1);
-          return mix(mix(mix(h31(i), h31(i+e.yxx), f.x), mix(h31(i+e.xyx), h31(i+e.yyx), f.x), f.y),
-            mix(mix(h31(i+e.xxy), h31(i+e.yxy), f.x), mix(h31(i+e.xyy), h31(i+e.yyy), f.x), f.y), f.z); }
         float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
           return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${o.terrain ? `
-        float near = exp(-length(vRel) * 0.012);
-        float n1 = vn3(vWPos * 0.75), n2 = vn3(vWPos * 3.6);
-        vec3 gn = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
-        float steep = smoothstep(0.88, 0.7, abs(gn.y));
+        // Tři projekce téže textury podle natočení plochy, takže se na útesu nic neroztéká
+        float near = exp(-length(vRel) * 0.008);
+        vec3 wn = normalize((vec4(vNormal, 0.0) * viewMatrix).xyz);
+        vec3 tw = pow(abs(wn), vec3(4.0)); tw /= tw.x + tw.y + tw.z;
+        vec3 tp = vWPos * 0.13;
+        vec4 tx = texture2D(uDetail, tp.zy), ty = texture2D(uDetail, tp.xz), tz = texture2D(uDetail, tp.xy);
+        vec4 fine = texture2D(uDetail, vWPos.xz * 0.61 + vWPos.y * 0.37);
+        vec4 macro = texture2D(uDetail, vWPos.xz * 0.011);
+        float steep = smoothstep(0.9, 0.68, abs(wn.y));
+        float hgt = tx.b * tw.x + ty.b * tw.y + tz.b * tw.z;
+        float relief = mix(0.16, 1.05, steep);
+        tx.xy = tx.xy * 2.0 - 1.0; ty.xy = ty.xy * 2.0 - 1.0; tz.xy = tz.xy * 2.0 - 1.0; fine.xy = fine.xy * 2.0 - 1.0;
+        vec3 bump = (tw.x * vec3(0.0, tx.y, tx.x) + tw.y * vec3(ty.x, 0.0, ty.y) + tw.z * vec3(tz.x, tz.y, 0.0)) * relief
+          + vec3(fine.x, 0.0, fine.y) * 0.35 * near;
+        diffuseColor.rgb *= mix(1.0, 0.45 + 0.95 * hgt, mix(0.3, 0.85, steep));
+        diffuseColor.rgb *= 0.86 + macro.b * 0.28 + (fine.a - 0.5) * 0.34 * near;
         // Vodorovné vrstvy horniny
-        float strata = sin(vWPos.y * 1.5 + n1 * 2.2 + sin(vWPos.x * 0.05) * 2.0) * 0.6 + sin(vWPos.y * 4.1 + n1 * 3.0) * 0.4;
-        diffuseColor.rgb *= 1.0 + strata * 0.13 * steep * (0.3 + 0.7 * near);
-        diffuseColor.rgb *= 1.0 + (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.3 * near;
+        float strata = sin(vWPos.y * 1.5 + hgt * 3.0 + sin(vWPos.x * 0.05) * 2.0) * 0.6 + sin(vWPos.y * 4.1 + hgt * 5.0) * 0.4;
+        diffuseColor.rgb *= 1.0 + strata * 0.1 * steep * (0.3 + 0.7 * near);
         float wet = smoothstep(0.75, 0.05, vWPos.y);
         diffuseColor.rgb *= mix(1.0, 0.66, wet * step(0.0, vWPos.y));
         if (vWPos.y < 0.1) {
@@ -57,15 +69,19 @@ export function worldMaterial(o: Opts = {}): THREE.Material {
           q += vec2(sin(q.y * 1.3 + t), cos(q.x * 1.1 - t)) * 0.55;
           float ca = abs(sin(q.x * 1.7 + t) + sin(q.y * 1.9 - t * 0.8) + sin((q.x + q.y) * 1.1 + t * 0.5));
           diffuseColor.rgb *= 0.92 + 0.6 * pow(max(0.0, 1.0 - ca * 0.6), 2.0) * exp(vWPos.y * 0.18) * (0.35 + 0.65 * near);
-        }` : ''}`)
+        }` : ''}
+        ${o.plaster ? `
+        vec4 pl = texture2D(uDetail, vec2(vWPos.x + vWPos.z, vWPos.y) * 0.21);
+        diffuseColor.rgb *= 0.86 + pl.b * 0.13 + pl.a * 0.13;` : ''}`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        ${o.terrain ? 'vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); normal = normalize(mix(normal, facet, steep * 0.85)); // skály fasetované, písek hladký' : ''}`)
+        ${o.terrain ? 'normal = normalize((viewMatrix * vec4(normalize(wn + bump * (0.35 + 0.65 * near)), 0.0)).xyz);' : ''}
+        ${o.leafy ? 'normal = normalize(vNormal);' : ''}`)
       .replace('#include <tonemapping_fragment>', `
         ${o.glow ? 'gl_FragColor.rgb += uGlowCol * uNight * (0.55 + 0.9 * step(0.45, h21(floor(vWPos.xz * 0.37) + floor(vWPos.y * 0.33))));' : ''}
         gl_FragColor.rgb = applyAtmos(gl_FragColor.rgb, vRel);
         #include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '');
   };
-  m.customProgramCacheKey = () => `world:${!!o.wind}:${!!o.terrain}:${!!o.glow}:${!!o.gloss}`;
+  m.customProgramCacheKey = () => `world:${!!o.wind}:${!!o.terrain}:${!!o.glow}:${!!o.gloss}:${!!o.leafy}:${!!o.plaster}`;
   return m;
 }

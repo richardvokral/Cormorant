@@ -2,7 +2,8 @@ import { terrainHeight } from './terrain';
 
 export interface Pole { x: number; z: number; r: number; top: number }
 interface Box { x: number; z: number; hx: number; hz: number; c: number; s: number; top: number }
-export interface Perch { x: number; y: number; z: number; yaw?: number }
+/** Místo k dosednutí. U lodí se souřadnice průběžně mění a sedící pták jede s nimi; `heading` je natočení paluby. */
+export interface Perch { x: number; y: number; z: number; yaw?: number; heading?: number }
 
 const CELL = 40;
 const key = (i: number, j: number) => i * 4096 + j;
@@ -22,8 +23,10 @@ export class Colliders {
   pole(x: number, z: number, r: number, top: number) {
     push(this.poles, key(Math.floor(x / CELL), Math.floor(z / CELL)), { x, z, r, top });
   }
-  perch(x: number, y: number, z: number, yaw?: number) {
-    this.perches.push({ x, y, z, yaw });
+  perch(x: number, y: number, z: number, yaw?: number): Perch {
+    const p: Perch = { x, y, z, yaw };
+    this.perches.push(p);
+    return p;
   }
 
   /** Výška pevného povrchu včetně střech; moře může být záporné. */

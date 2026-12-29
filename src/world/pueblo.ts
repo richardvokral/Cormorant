@@ -54,6 +54,9 @@ export function house(ctx: WorldContext, g: Geo, gl: Geo, x: number, y: number, 
     if (r.chance(0.6)) g.box(-w * 0.2, H, -d * 0.2, w * 0.36, 2.1, d * 0.34, WHITE[0]!);
     if (r.chance(0.3)) g.cyl(w * 0.25, H, d * 0.15, 0.55, 0.55, 1.1, 0xb9b4a8, 8);
   }
+  // Hřeben sedlové střechy, u ploché přední atika
+  const ry = o.gable ? 0 : d / 2 - 0.1;
+  ctx.colliders.perch(x + Math.sin(yaw) * ry, y + H + (o.gable ? d * 0.24 : 0.6), z + Math.cos(yaw) * ry);
   ctx.colliders.box(x, z, w / 2, d / 2, yaw, y + H + (o.gable ? d * 0.24 : 0.7));
 }
 

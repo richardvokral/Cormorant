@@ -41,7 +41,7 @@ function bodyGeo() {
   g.loft([
     [0.34, 0.0, 0.012, 0.01, BLACK], [0.27, 0.0, 0.05, 0.035, BLACK], [0.14, -0.002, 0.092, 0.075, SHEEN],
     [0.0, -0.006, 0.118, 0.1, BRONZE2], [-0.14, -0.004, 0.11, 0.098, SHEEN], [-0.24, 0.006, 0.078, 0.078, BLACK], [-0.31, 0.016, 0.05, 0.053, BLACK],
-  ], 10);
+  ], 16);
   // šupinatý hřbet
   for (let r = 0; r < 6; r++) for (let i = -2; i <= 2; i++) {
     const z = -0.17 + r * 0.062, x = (i + (r % 2) * 0.5) * 0.034, y = 0.1 - Math.abs(x) * 0.42 - Math.abs(z) * 0.09;
@@ -53,19 +53,19 @@ function bodyGeo() {
     const s = Math.sin(a), k = Math.cos(a), w = 0.017;
     g.quad([-w + s * 0.02, 0.006 - Math.abs(i) * 0.003, 0.24], [s * L - w, -0.004, 0.24 + k * L], [s * L + w, -0.004, 0.24 + k * L], [w + s * 0.02, 0.006 - Math.abs(i) * 0.003, 0.24], i % 2 ? BLACK : 0x22282b);
   }
-  return g.build();
+  return g.build(50);
 }
 
 function neckGeo(r0: number, r1: number, len: number) {
   const g = new Geo(rng(9));
   g.jitter = 0.06;
-  g.loft([[0.03, 0, r0 * 0.8, r0 * 0.8, BLACK], [0, 0, r0, r0, BLACK], [-len * 0.5, 0, (r0 + r1) / 2, (r0 + r1) / 2, SHEEN], [-len, 0, r1, r1, BLACK], [-len - 0.02, 0, r1 * 0.7, r1 * 0.7, BLACK]], 8);
-  return g.build();
+  g.loft([[0.03, 0, r0 * 0.8, r0 * 0.8, BLACK], [0, 0, r0, r0, BLACK], [-len * 0.5, 0, (r0 + r1) / 2, (r0 + r1) / 2, SHEEN], [-len, 0, r1, r1, BLACK], [-len - 0.02, 0, r1 * 0.7, r1 * 0.7, BLACK]], 12);
+  return g.build(70);
 }
 
 function headGeo() {
   const g = new Geo(rng(11));
-  g.loft([[0.03, 0, 0.026, 0.026, BLACK], [0, 0.004, 0.037, 0.036, BLACK], [-0.045, 0.006, 0.036, 0.035, BLACK], [-0.08, 0.002, 0.023, 0.023, SHEEN], [-0.092, 0, 0.012, 0.013, YELLOW]], 8);
+  g.loft([[0.03, 0, 0.026, 0.026, BLACK], [0, 0.004, 0.037, 0.036, BLACK], [-0.045, 0.006, 0.036, 0.035, BLACK], [-0.08, 0.002, 0.023, 0.023, SHEEN], [-0.092, 0, 0.012, 0.013, YELLOW]], 14);
   // bílá tvář a žlutá kůže u zobáku
   for (const s of [-1, 1]) {
     g.blob(s * 0.022, -0.016, -0.036, 0.02, 0.017, 0.026, WHITE, 0);
@@ -74,7 +74,7 @@ function headGeo() {
     g.blob(s * 0.0365, 0.0145, -0.054, 0.0045, 0.0045, 0.0045, 0x050505, 0);
   }
   g.loft([[-0.08, 0.002, 0.014, 0.013, BILL], [-0.14, 0, 0.009, 0.008, BILL], [-0.176, -0.001, 0.007, 0.007, 0x5b584c], [-0.19, -0.012, 0.004, 0.006, 0x3b392f]], 6);
-  return g.build();
+  return g.build(60);
 }
 
 function footGeo() {
@@ -93,7 +93,7 @@ function foldedWingGeo() {
     const z = -0.17 + r * 0.075, y = 0.055 - i * 0.034 - (r % 2) * 0.012, x = 0.036 - Math.abs(y) * 0.12 - Math.abs(z) * 0.03;
     g.tri([x, y + 0.02, z], [x - 0.002, y - 0.004, z + 0.08], [x, y - 0.02, z], (r + i) % 2 ? BRONZE : BRONZE2);
   }
-  return g.build();
+  return g.build(50);
 }
 
 interface Wing { folded: THREE.Object3D; shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group }
@@ -163,7 +163,7 @@ export class Cormorant {
     const tuck = b.mode === 'diving' ? 0.72 : b.mode === 'underwater' ? 0.86 : 0;
     this.fold = damp(this.fold, rest ? 1 : tuck, rest ? 3 : 7, dt);
     // Po chvíli sezení roztáhne křídla a suší je
-    const drying = b.mode === 'perched' && b.modeTime > 3 && b.modeTime % 34 < 24 ? 1 : 0;
+    const drying = b.mode === 'perched' && b.modeTime > 1.6 && b.modeTime % 34 < 26 ? 1 : 0;
     this.dry = damp(this.dry, drying, 1.6, dt);
     this.upright = damp(this.upright, b.mode === 'perched' ? 1 : 0, 4, dt);
     const swim = b.mode === 'floating' ? 1 : 0;
@@ -223,6 +223,6 @@ export function perchedGeo(drying: boolean) {
     g.quad([s * 0.42, 0.7, -0.16], [s * 0.74, 0.5, -0.12], [s * 0.6, 0.22, -0.02], [s * 0.4, 0.4, -0.06], BLACK);
   }
   g.at(0, 0, 0).box(-0.04, 0, 0, 0.02, 0.12, 0.02, BLACK).box(0.04, 0, 0, 0.02, 0.12, 0.02, BLACK);
-  return g.build();
+  return g.build(50);
 }
 

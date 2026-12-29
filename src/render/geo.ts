@@ -9,6 +9,9 @@ export class Geo {
   private pos: number[] = [];
   private col: number[] = [];
   private sw: number[] = [];
+  private uv: number[] = [];
+  /** Vnucené normály (listové karty se stínují jako koule, ne jako papír). */
+  private nor = new Map<number, THREE.Vector3>();
   private m = new THREE.Matrix4();
   /** Náhodné kolísání jasu plošek, ať to nepůsobí plasticky. */
   jitter = 0;
@@ -29,6 +32,7 @@ export class Geo {
       this.pos.push(_v.x, _v.y, _v.z);
       this.col.push(_c.r, _c.g, _c.b);
       this.sw.push(i === 2 ? swayC : sway);
+      this.uv.push(0.03, 0.03);
     });
     return this;
   }
@@ -42,6 +46,7 @@ export class Geo {
       this.pos.push(_v.x, _v.y, _v.z);
       this.col.push(_c.r, _c.g, _c.b);
       this.sw.push(i === 0 ? s0 : s1);
+      this.uv.push(0.03, 0.03);
     });
     return this;
   }
@@ -94,6 +99,49 @@ export class Geo {
     g.dispose();
     return this;
   }
+  /** Karta s trsem listů (textura `leafTexture`) natočená podle `out`, směru ven z koruny. */
+  card(c: P, out: THREE.Vector3, size: number, spin: number, color: number, sway = 0) {
+    const n = out.clone().normalize(), t = new THREE.Vector3(Math.cos(spin), Math.sin(spin), Math.sin(spin * 1.7)).cross(n).normalize(), b = n.clone().cross(t);
+    const start = this.pos.length / 3, h = size / 2;
+    const v = (a: number, d: number): P => [c[0] + t.x * a * h + b.x * d * h, c[1] + t.y * a * h + b.y * d * h, c[2] + t.z * a * h + b.z * d * h];
+    this.quad(v(-1, -1), v(1, -1), v(1, 1), v(-1, 1), color, sway);
+    this.uv.splice(start * 2, 12, 0.08, 0.08, 1, 0.08, 1, 1, 0.08, 0.08, 1, 1, 0.08, 1);
+    for (let i = 0; i < 6; i++) this.nor.set(start + i, n);
+    return this;
+  }
+  /** Koruna keře či stromu: tmavé jádro a kolem něj karty s listím. */
+  crown(x: number, y: number, z: number, rx: number, ry: number, rz: number, colors: readonly number[], cards: number, size: number, sway: number) {
+    const r = this.r!;
+    this.blob(x, y, z, rx * 0.72, ry * 0.72, rz * 0.72, _c.set(colors[0]!).multiplyScalar(0.7).getHex(), 0.15, 0, sway);
+    for (let i = 0; i < cards; i++) {
+      const u = 1 - (2 * (i + 0.5)) / cards * 0.86, a = i * 2.39996 + r.range(-0.3, 0.3), q = Math.sqrt(1 - u * u);
+      const o = new THREE.Vector3(Math.cos(a) * q, u, Math.sin(a) * q);
+      // Ne přesně tečně ke kouli, ať je obrys roztřepený; normála pro světlo zůstává ven a trochu nahoru
+      const c: P = [x + o.x * rx * 0.85, y + o.y * ry * 0.85, z + o.z * rz * 0.85], first = this.pos.length / 3;
+      this.card(c, new THREE.Vector3(o.x + r.range(-0.7, 0.7), o.y + r.range(-0.7, 0.7), o.z + r.range(-0.7, 0.7)), size * r.range(0.8, 1.2), r.range(0, 6.28), r.pick(colors), sway);
+      const n = new THREE.Vector3(o.x / rx, o.y / ry + 0.35 / ry, o.z / rz).normalize();
+      for (let k = 0; k < 6; k++) this.nor.set(first + k, n);
+    }
+    return this;
+  }
+  /** Balvan: koule oříznutá náhodnými rovinami – ploché lomy, oblé hrany. */
+  boulder(detail: number, color: number, seedPlanes = 11) {
+    const r = this.r!, planes: { n: THREE.Vector3; d: number }[] = [];
+    for (let i = 0; i < seedPlanes; i++) {
+      const u = 1 - (2 * (i + 0.5)) / seedPlanes, a = i * 2.39996 + r.range(-0.5, 0.5), q = Math.sqrt(1 - u * u);
+      planes.push({ n: new THREE.Vector3(Math.cos(a) * q, u, Math.sin(a) * q).normalize(), d: r.range(0.58, 0.86) });
+    }
+    const g = new THREE.IcosahedronGeometry(1, detail), a = g.getAttribute('position'), p = new THREE.Vector3();
+    const v = (i: number): P => {
+      p.fromBufferAttribute(a, i).normalize();
+      let k = 1;
+      for (const { n, d } of planes) { const c = p.dot(n); if (c > 0.05) k = Math.min(k, d / c); }
+      return [p.x * k, p.y * k * 0.85, p.z * k];
+    };
+    for (let i = 0; i < a.count; i += 3) this.tri(v(i), v(i + 1), v(i + 2), color);
+    g.dispose();
+    return this;
+  }
   /** Tyč mezi dvěma body (lana, zábradlí, ráhna). */
   rod(a: P, b: P, r: number, color: number, n = 4) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
@@ -105,12 +153,31 @@ export class Geo {
   }
 
   get empty() { return this.pos.length === 0; }
-  build() {
+  /** `crease` = úhel ve stupních, do kterého se hrany vyhladí (0 = ploché plošky). */
+  build(crease = 0) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sw, 1));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeVertexNormals(); // neindexované = ploché stínování
+    const n = g.getAttribute('normal') as THREE.BufferAttribute;
+    if (crease) {
+      const flat = (n.array as Float32Array).slice(), cos = Math.cos((crease * Math.PI) / 180), at = new Map<string, number[]>();
+      const key = (i: number) => `${Math.round(this.pos[i * 3]! * 2e3)},${Math.round(this.pos[i * 3 + 1]! * 2e3)},${Math.round(this.pos[i * 3 + 2]! * 2e3)}`;
+      for (let i = 0; i < n.count; i++) { const k = key(i), l = at.get(k); if (l) l.push(i); else at.set(k, [i]); }
+      for (const l of at.values()) for (const i of l) {
+        let x = 0, y = 0, z = 0;
+        const ax = flat[i * 3]!, ay = flat[i * 3 + 1]!, az = flat[i * 3 + 2]!;
+        for (const j of l) {
+          const bx = flat[j * 3]!, by = flat[j * 3 + 1]!, bz = flat[j * 3 + 2]!;
+          if (ax * bx + ay * by + az * bz >= cos) { x += bx; y += by; z += bz; }
+        }
+        const L = Math.hypot(x, y, z) || 1;
+        n.setXYZ(i, x / L, y / L, z / L);
+      }
+    }
+    for (const [i, v] of this.nor) n.setXYZ(i, v.x, v.y, v.z);
     return g;
   }
 }
@@ -136,6 +203,7 @@ export function scatter(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: 
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((m, i) => im.setMatrixAt(i, m));
     im.computeBoundingSphere();
+    im.userData.reach = cell * 0.5;
     im.castShadow = shadow;
     im.receiveShadow = true;
     parent.add(im);

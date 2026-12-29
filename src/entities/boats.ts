@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../sim/math';
-import type { Colliders } from '../sim/colliders';
+import type { Colliders, Perch } from '../sim/colliders';
 import { terrainHeight } from '../sim/terrain';
 import { waveHeight } from '../sim/waves';
 import { Geo } from '../render/geo';
@@ -41,7 +41,7 @@ function sailboat(sails: boolean) {
     g.tri([0, 1.6, -4.5], [0.9, 2, -0.9], [0, 11.2, -1], 0xfdf6e8);
   } else for (let i = 0; i < 4; i++) g.blob(0, 2.62, -0.4 + i, 0.17, 0.2, 0.62, 0x2d5d8c, 0.1);
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) g.blob(s * 1.5, 0.5, i * 1.6 - 1.4, 0.13, 0.34, 0.13, i % 2 ? 0x2d5d8c : 0xe8e8e4, 0);
-  return g.build();
+  return g.build(32);
 }
 
 function motorboat() {
@@ -53,7 +53,7 @@ function motorboat() {
   g.box(0, H + 1.7, 0.6, 1.8, 0.07, 2, 0xf6f4ef);
   for (const s of [-1, 1]) g.rod([s * 0.75, H, 1.4], [s * 0.75, H + 1.7, 1.2], 0.03, 0xc9cdd0).rod([s * 0.75, H + 0.6, -0.2], [s * 0.75, H + 1.7, 0], 0.03, 0xc9cdd0);
   g.box(0, H, 2, 1.7, 0.35, 0.6, 0xd8c7a6).box(0, 0.2, 3.5, 0.5, 1.2, 0.5, 0x24282c);
-  return g.build();
+  return g.build(32);
 }
 
 /** Llaut – tradiční rybářská bárka. */
@@ -64,10 +64,14 @@ function llaut() {
   g.box(0, H, 0.9, 1.2, 1.25, 1.3, 0xf7f1e4, 0x2f8a8f).box(0, H + 0.6, 0.9, 1.24, 0.4, 1, 0x2a3a42);
   g.rod([0, H, -0.7], [0, 4.2, -0.7], 0.05, 0xa9774a).rod([0, H, -2.8], [0, H + 1, -3.1], 0.08, 0xd2553f);
   g.blob(0.3, H + 0.1, -1.6, 0.55, 0.2, 0.5, 0x3d7f8c, 0.3);
-  return g.build();
+  return g.build(32);
 }
 
-interface Boat { x: number; z: number; yaw: number; s: number; ph: number; seabed: number; cruise?: { cx: number; cz: number; r: number; w: number } }
+interface Boat { x: number; z: number; yaw: number; s: number; ph: number; seabed: number; seats: { p: Perch; at: readonly [number, number, number] }[]; cruise?: { cx: number; cz: number; r: number; w: number } }
+
+/** Kam se dá na palubě dosednout (v souřadnicích lodi): plachetnice, člun, bárka, plachetnice pod plachtami. */
+const SEATS = [[0, 1.56, -1.75], [0, 2.72, 0.6], [0, 2.1, 0.9], [0.75, 1.02, 4.2]] as const;
+const MAST_TOP = [0, 13, -0.9] as const;
 
 export class Boats {
   readonly group = new THREE.Group();
@@ -81,7 +85,8 @@ export class Boats {
   constructor(world: Colliders, berths: { x: number; z: number; yaw: number }[]) {
     const r = rng(31);
     const kinds: Boat[][] = [[], [], [], []];
-    const mk = (x: number, z: number, yaw: number): Boat => ({ x, z, yaw, s: r.range(0.92, 1.1), ph: r.range(0, 6), seabed: terrainHeight(x, z) });
+    const mk = (x: number, z: number, yaw: number): Boat => ({ x, z, yaw, s: r.range(0.92, 1.1), ph: r.range(0, 6), seabed: terrainHeight(x, z), seats: [] });
+    const seat = (b: Boat, at: readonly [number, number, number]) => b.seats.push({ p: world.perch(b.x, 1, b.z), at });
     berths.forEach((b, i) => {
       const k = i % 5 < 3 ? 0 : i % 5 === 3 ? 1 : 2;
       const boat = mk(b.x, b.z, b.yaw);
@@ -89,7 +94,7 @@ export class Boats {
       if (k === 0) {
         const mx = b.x + Math.sin(b.yaw) * -0.9 * boat.s, mz = b.z + Math.cos(b.yaw) * -0.9 * boat.s;
         world.pole(mx, mz, 0.2, 13 * boat.s);
-        if (i % 3 === 0) world.perch(mx, 13 * boat.s, mz);
+        if (i % 3 === 0) seat(boat, MAST_TOP);
       }
       world.box(b.x, b.z, 0.9, 2.6, b.yaw, 1.6);
     });
@@ -102,6 +107,8 @@ export class Boats {
     }
     for (const [cx, cz, rad, w] of [[-250, 420, 150, 0.018], [480, 520, 130, -0.02], [-500, 700, 170, 0.015], [150, 900, 160, -0.016], [780, 480, 150, 0.017]] as const)
       kinds[3]!.push({ ...mk(cx, cz, 0), ph: r.range(0, 6), cruise: { cx, cz, r: rad, w } });
+
+    kinds.forEach((list, k) => list.forEach((b) => seat(b, SEATS[k]!)));
 
     const mat = worldMaterial({ params: { side: THREE.DoubleSide } });
     [sailboat(false), motorboat(), llaut(), sailboat(true)].forEach((g, i) => {
@@ -127,6 +134,10 @@ export class Boats {
         this.e.set(Math.sin(t * 0.9 + b.ph) * 0.022, yaw, Math.sin(t * 0.75 + b.ph * 2) * 0.04 - heel);
         this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.s.setScalar(b.s));
         mesh.setMatrixAt(i, this.m);
+        for (const { p, at } of b.seats) {
+          this.p.set(at[0], at[1], at[2]).applyMatrix4(this.m);
+          p.x = this.p.x; p.y = this.p.y; p.z = this.p.z; p.heading = yaw;
+        }
       });
       mesh.instanceMatrix.needsUpdate = true;
     }

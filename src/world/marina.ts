@@ -48,7 +48,8 @@ export function buildMarina(ctx: WorldContext) {
   }
   g.at().box(322, Q - 0.3, -34, 50, 0.45, 30, 0x7fa045);
   for (const [a, b, c, d] of [[297, -19, 347, -19], [297, -49, 347, -49], [297, -49, 297, -19], [347, -49, 347, -19]] as const) g.box((a + c) / 2, Q, (b + d) / 2, Math.abs(c - a) + 0.4, 0.5, Math.abs(d - b) + 0.4, 0xf1ece0);
-  oliveTree(g, 333, Q + 0.1, -36);
+  const olive = ctx.geo(0.12);
+  oliveTree(g, olive, 333, Q + 0.1, -36);
   g.at();
   const posts = [[299, -21], [312, -47], [325, -21], [338, -47], [345, -21]] as const;
   posts.forEach(([x, z], i) => {
@@ -77,18 +78,18 @@ export function buildMarina(ctx: WorldContext) {
   for (let i = 1; i < BREAKWATER.length; i++) {
     const [ax, az] = BREAKWATER[i - 1]!, [bx, bz] = BREAKWATER[i]!, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
     g.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(-uz, ux)).box(0, -1, 0, L + 3.6, 4.7, 3.8, 0xd3b983, 0xc7b795);
-    for (let t = 0; t < L; t += 1.15) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+    for (let t = 0; t < L; t += 1.4) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
       const o = s * (2.6 + k * 2.1 + r.range(-0.6, 0.6)), x = ax + ux * t - uz * o, z = az + uz * t + ux * o;
-      const sz = r.range(0.9, 1.75), y = 2.5 - k * 1.25 + r.range(-0.4, 0.3);
+      const sz = r.range(1.15, 2.05), y = 2.6 - k * 1.2 + r.range(-0.4, 0.3);
       rocks[r.int(0, 2)]!.push(mat4(x, y, z, r.range(0, 6.28), [sz * r.range(0.9, 1.4), sz, sz], r.range(-0.4, 0.4), r.range(-0.4, 0.4)));
       if (k > 0 && i >= 3 && r.chance(0.07)) {
-        const top = y + sz * 0.66;
+        const top = y + sz * 0.6;
         if (r.chance(0.55)) birds[r.chance(0.3) ? 1 : 0]!.push(mat4(x, top - 0.08, z, r.range(0, 6.28), 1.5));
         else colliders.perch(x, top, z);
       }
     }
   }
-  rocks.forEach((l, i) => ctx.scatter(rock(400 + i), l, ctx.solid, true, 120, 900));
+  rocks.forEach((l, i) => ctx.scatterLod(rock(400 + i, 2, 24), rock(400 + i, 1, 12), l, ctx.rock, 60, 50, 900));
   birds.forEach((l, i) => ctx.scatter(perchedGeo(i === 1), l, ctx.twoSided, true, 260, 420));
 
   const [lx, lz] = BREAKWATER[4]!;
@@ -97,6 +98,7 @@ export function buildMarina(ctx: WorldContext) {
   colliders.pole(lx, lz, 1.7, top);
   colliders.perch(lx, top, lz);
 
+  ctx.add(olive, ctx.leaves);
   ctx.add(g, ctx.twoSided);
   ctx.add(gl, ctx.glass, false);
   ctx.add(bulbs, ctx.bulbs, false);

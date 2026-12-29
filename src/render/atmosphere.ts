@@ -13,10 +13,10 @@ export interface TimeOfDay {
 }
 
 export const TIMES: readonly TimeOfDay[] = [
-  { id: 'zlata', name: 'Zlatá hodinka', elevation: 15, azimuth: 236, zenith: 0x1a5fc0, horizon: 0x9fcbe8, glow: 0xffb866, sun: 0xffc47e, sunI: 4.2, sky: 0xa3c6ee, ground: 0xc09560, hemiI: 1.75, night: 0.05, cloud: 0xfff1df, exposure: 1.0 },
-  { id: 'soumrak', name: 'Soumrak', elevation: 3.2, azimuth: 248, zenith: 0x23407f, horizon: 0xf2ad86, glow: 0xff7f3c, sun: 0xff8d55, sunI: 2.7, sky: 0x9a9ad0, ground: 0x8a6468, hemiI: 1.35, night: 1, cloud: 0xffb39a, exposure: 1.05 },
-  { id: 'rano', name: 'Ráno', elevation: 20, azimuth: 122, zenith: 0x2a78d2, horizon: 0xbfdcec, glow: 0xffe0b0, sun: 0xffe2bd, sunI: 3.8, sky: 0xa6c8ea, ground: 0xb09a78, hemiI: 1.5, night: 0, cloud: 0xffffff, exposure: 1.0 },
-  { id: 'poledne', name: 'Poledne', elevation: 52, azimuth: 190, zenith: 0x1158c4, horizon: 0x93c6ec, glow: 0xfff0d0, sun: 0xfff3df, sunI: 4.6, sky: 0x9cc6f2, ground: 0xc0a478, hemiI: 1.6, night: 0, cloud: 0xffffff, exposure: 0.95 },
+  { id: 'zlata', name: 'Zlatá hodinka', elevation: 15, azimuth: 236, zenith: 0x1a5fc0, horizon: 0x9fcbe8, glow: 0xffb866, sun: 0xffc47e, sunI: 4.2, sky: 0xa3c6ee, ground: 0xcba578, hemiI: 2.35, night: 0.05, cloud: 0xfff1df, exposure: 1.0 },
+  { id: 'soumrak', name: 'Soumrak', elevation: 3.2, azimuth: 248, zenith: 0x23407f, horizon: 0xf2ad86, glow: 0xff7f3c, sun: 0xff8d55, sunI: 2.7, sky: 0x9a9ad0, ground: 0x94707a, hemiI: 1.7, night: 1, cloud: 0xffb39a, exposure: 1.05 },
+  { id: 'rano', name: 'Ráno', elevation: 20, azimuth: 122, zenith: 0x2a78d2, horizon: 0xbfdcec, glow: 0xffe0b0, sun: 0xffe2bd, sunI: 3.8, sky: 0xa6c8ea, ground: 0xb09a78, hemiI: 2, night: 0, cloud: 0xffffff, exposure: 1.0 },
+  { id: 'poledne', name: 'Poledne', elevation: 52, azimuth: 190, zenith: 0x1158c4, horizon: 0x93c6ec, glow: 0xfff0d0, sun: 0xfff3df, sunI: 4.6, sky: 0x9cc6f2, ground: 0xc0a478, hemiI: 1.95, night: 0, cloud: 0xffffff, exposure: 0.95 },
 ];
 
 const c = (hex: number) => new THREE.Color(hex);

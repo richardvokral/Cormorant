@@ -6,7 +6,7 @@ Relaxační 3D hra pro mobilní prohlížeč. Hráč je kormorán a létá nad s
 
 ## Práce s gitem
 
-- Commituj a pushuj **rovnou do aktuální větve**. Žádné pull requesty ani další větve, pokud o ně uživatel neřekne.
+- Všechno jde **rovnou do `main`**: commit a `git push origin HEAD:main`. Žádné pull requesty ani další větve, pokud o ně uživatel neřekne. Z `main` nasazuje Vercel, takže rozbitý build znamená rozbitou hru.
 - Malé ucelené commity, zpráva česky, v prvním řádku co se změnilo pro hráče nebo pro kód.
 - Před pushem musí projít `npm run check`.
 - Fotky od uživatele do repa nepatří (jsou na nich lidé). Vizuální směr je popsaný v `docs/vizual.md`.
@@ -50,7 +50,8 @@ Pravidla:
 - Ladění letu patří do `TUNING` v `sim/bird.ts`.
 - Všechny světové materiály vytváří `worldMaterial()`. Jinak objekt nedostane opar a za soumraku bude svítit.
 - Barva oblohy, odrazu a oparu pochází ze `skyBase()` v `render/atmosphere.ts`.
-- Kdo postaví něco pevného, zaregistruje to v `ctx.colliders`: `box` pro budovy, `pole` pro tenké věci, `perch` pro místo k přistání.
+- Kdo postaví něco pevného, zaregistruje to v `ctx.colliders`: `box` pro budovy, `pole` pro tenké věci, `perch` pro místo k přistání. Na pohyblivém místě (loď) měň souřadnice a `heading` téhož objektu, pták jede s ním.
+- Dvojklik řeší jediná metoda `Bird.act()`. Když změníš ovládání, uprav i návod v deníku (`HOW` v `ui/hud.ts`).
 - Svět je deterministický: ve stavbě světa `rng(seed)`, nikdy `Math.random()`.
 
 ## Souřadnice
@@ -61,6 +62,7 @@ Metry. +x východ, +z jih (moře), hladina y = 0. `yaw` jako v Three.js: dopřed
 
 - Cíl: 60 FPS na novějších telefonech, stabilních 30 na slabších. `Quality` snižuje rozlišení a nakonec vypne stíny.
 - Rozpočet na snímek včetně stínů: do 1,4 mil. trojúhelníků a 320 draw calls. Hlídej výpis `npm run shots`.
+- Skály a terén mají dvě úrovně detailu (`scatterLod`, `lods` v `terrainMesh.ts`), blízká se kreslí jen do pár desítek až stovek metrů.
 - Opakované věci přes `ctx.scatter()` (instance po buňkách), drobnosti s `maxDist`.
 - Žádné alokace v horkých smyčkách, pokud to jde. Žádný post-processing bez měření na telefonu.
 

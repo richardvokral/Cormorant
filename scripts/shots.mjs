@@ -29,6 +29,11 @@ export const SHOTS = {
   isla2: { v: P, x: 250, y: 12, z: 520, yaw: -3.7, sec: 1.5 },
   pinar: { v: L, x: -455, y: 26, z: 100, yaw: 0.2, sec: 1.2 },
   street: { v: P, x: -106, y: 5, z: -40, yaw: 0.1, sec: 1.5 },
+  islaNear: { v: L, x: 95, y: 13, z: 560, yaw: -2.75, sec: 1.4 },
+  faroNear: { v: L, x: -730, y: 16, z: 480, yaw: 0.75, sec: 1.2 },
+  land: { v: L, x: -420, y: 32, z: 60, yaw: 0.3, sec: 14, act: 'land' },
+  boat: { v: P, x: 100, y: 7, z: 95, yaw: 1.57, sec: 14, act: 'boat' },
+  aim: { v: P, x: 100, y: 7, z: 95, yaw: 1.57, sec: 0.8, act: 'aim' },
   dusk: { v: L, x: 190, y: 10, z: 60, yaw: 1.3, sec: 3, time: 'soumrak' },
   noon: { v: L, x: -480, y: 45, z: 260, yaw: 0.3, sec: 2, time: 'poledne' },
   high: { v: L, x: 100, y: 200, z: 500, yaw: 0.3, sec: 2, steer: [0, -0.3] },
@@ -55,7 +60,15 @@ for (const [name, s] of Object.entries(SHOTS)) {
     const real = g.gestures.update;
     if (s.steer) g.gestures.update = () => { g.gestures.steer.x = s.steer[0]; g.gestures.steer.y = s.steer[1]; };
     if (s.float) { g.bird.mode = 'floating'; g.bird.modeTime = 0; }
-    if (s.act === 'dive') { step(60); g.dive(); }
+    if (s.act === 'dive') { step(60); g.act(); }
+    if (s.act === 'land') { step(30); g.act(); }
+    if (s.act === 'boat' || s.act === 'aim') {
+      // Namíří na nejbližší jedoucí plachetnici
+      const d = (p) => Math.hypot(p.x + 250, p.z - 420), deck = g.ctx.colliders.perches.filter((p) => p.heading !== undefined && p.y < 3 && d(p) > 140 && d(p) < 160).sort((a, b) => Math.abs(d(a) - 150) - Math.abs(d(b) - 150))[0];
+      g.debugSet({ x: deck.x + 36, y: 5, z: deck.z, yaw: Math.PI / 2 });
+      step(32);
+      if (s.act === 'boat') g.act();
+    }
     step(Math.round(s.sec * 60));
     g.gestures.update = real;
     g.render();

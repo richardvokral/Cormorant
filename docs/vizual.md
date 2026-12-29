@@ -12,11 +12,11 @@ Předloha: Villajoyosa (Costa Blanca) a divoké pobřeží Calblanque v zimním 
 
 ## Zásady
 
-- Stylizované low-poly: plošky a čisté barvy, ale kvalitní voda, světlo a opar. Moře má přednost před detailem objektů.
+- Stylizované, ale ne hranaté: měkké tvary, čisté barvy, kvalitní voda, světlo a opar. Moře má přednost před detailem objektů.
 - Nízké teplé slunce, dlouhé stíny, syté modré nebe s tenkými řasami.
 - Voda: tyrkys v mělčině, azur, tmavě modrá v hloubce. Dno musí být v mělčině vidět.
 - Písek teplý okr, skály zlatohnědé s vodorovnými vrstvami, zeleň olivová, ne trávníková.
-- Skály fasetované, písek hladký.
+- Žádné viditelné kvádry v přírodě. Balvany mají ploché lomy a oblé hrany (`Geo.boulder`), keře a stromy jsou z listových karet (`Geo.crown`), povrch skal kreslí `detailTexture`.
 
 ## Hlavní barvy
 

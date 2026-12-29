@@ -9,7 +9,9 @@ export class WorldContext {
   readonly colliders = new Colliders();
   readonly group = new THREE.Group();
   readonly r = rng(1234);
-  readonly solid = worldMaterial();
+  readonly solid = worldMaterial({ plaster: true });
+  readonly rock = worldMaterial({ terrain: true });
+  readonly leaves = worldMaterial({ wind: true, leafy: true });
   readonly twoSided = worldMaterial({ params: { side: THREE.DoubleSide } });
   readonly foliage = worldMaterial({ wind: true, params: { side: THREE.DoubleSide } });
   readonly glass = worldMaterial({ glow: 0xffb45e, params: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 } });
@@ -22,7 +24,7 @@ export class WorldContext {
   }
   add(g: Geo, mat: THREE.Material = this.solid, shadow = true) {
     if (g.empty) return;
-    const m = new THREE.Mesh(g.build(), mat);
+    const m = new THREE.Mesh(g.build(32), mat);
     m.castShadow = shadow;
     m.receiveShadow = true;
     this.group.add(m);
@@ -30,9 +32,18 @@ export class WorldContext {
   scatter(g: THREE.BufferGeometry, items: THREE.Matrix4[], mat: THREE.Material = this.solid, shadow = true, cell?: number, maxDist = Infinity) {
     for (const m of scatter(this.group, g, mat, items, cell, shadow)) if (maxDist < Infinity) this.detail.push({ m, maxDist });
   }
+  /** Zblízka podrobný model, z dálky jednoduchý. */
+  scatterLod(near: THREE.BufferGeometry, far: THREE.BufferGeometry, items: THREE.Matrix4[], mat: THREE.Material, cell: number, swap: number, maxDist: number) {
+    for (const m of scatter(this.group, near, mat, items, cell)) this.detail.push({ m, maxDist: swap });
+    for (const m of scatter(this.group, far, mat, items, cell)) this.detail.push({ m, maxDist, minDist: swap });
+  }
   /** Drobnosti, které v dálce stejně nejsou vidět, se tam ani nekreslí. */
-  private detail: { m: THREE.InstancedMesh; maxDist: number }[] = [];
+  private detail: { m: THREE.InstancedMesh; maxDist: number; minDist?: number }[] = [];
   cull(cam: THREE.Vector3) {
-    for (const { m, maxDist } of this.detail) m.visible = m.boundingSphere!.center.distanceTo(cam) - m.boundingSphere!.radius < maxDist;
+    for (const { m, maxDist, minDist = -1e9 } of this.detail) {
+      // Obě úrovně se rozhodují podle téže (instanční) vzdálenosti středu buňky
+      const d = Math.hypot(m.boundingSphere!.center.x - cam.x, m.boundingSphere!.center.z - cam.z) - m.userData.reach;
+      m.visible = d < maxDist && d >= minDist;
+    }
   }
 }

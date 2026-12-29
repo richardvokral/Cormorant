@@ -179,11 +179,30 @@ function nature(ctx: WorldContext) {
     if (q > 1.6 && top > 0.7 && r.chance(0.3)) { if (r.chance(0.4)) birds[r.int(0, 1)]!.push(mat4(p.x, top - 0.12, p.z, r.range(0, 6.28), 1.5)); else colliders.perch(p.x, top, p.z); }
   }
   // Ostrov a skalní jehly
-  for (let i = 0; i < 420; i++) {
-    const a = r.range(0, 6.28), d = Math.sqrt(r.next()) * 125, x = ISLA.x + Math.cos(a) * d, z = ISLA.z + Math.sin(a) * d, y = terrainHeight(x, z);
-    if (y < -1.6) continue;
-    if (y > 5 && slope(x, z) < 0.8 && r.chance(0.7)) (r.chance(0.6) ? bushes : grass)[i % 2]!.push(mat4(x, y, z, a * 3, r.range(0.6, 1.5)));
-    else { const q = r.range(0.5, 2.6); rocks[i % 2]!.push(mat4(x, y, z, a * 5, [q * 1.3, q, q], 0.2)); if (y > 0.5 && r.chance(0.16)) birds[r.int(0, 1)]!.push(mat4(x, y + q * 0.62, z, a * 7, 1.5)); }
+  for (let i = 0; i < 2400; i++) {
+    const a = r.range(0, 6.28), d = Math.sqrt(r.next()) * 125, x = ISLA.x + Math.cos(a) * d, z = ISLA.z + Math.sin(a) * d, y = terrainHeight(x, z), s = slope(x, z);
+    if (y < -1.8) continue;
+    if (y > 4.5) {
+      // Nahoře macchie a tráva, na strmých stěnách jen holá skála
+      const thick = fbm(x * 0.035 + 9, z * 0.035, 2);
+      if (s > 0.5 && r.chance(0.16)) {
+        const q = r.range(0.8, 3); // skalní výchozy zapuštěné do svahu
+        rocks[i % 2]!.push(mat4(x, y - q * 0.25, z, a * 5, [q * 1.4, q, q], r.range(-0.4, 0.4), r.range(-0.4, 0.4)));
+        continue;
+      }
+      if (s > 0.95) continue;
+      if (thick > -0.12 && r.chance(0.5)) bushes[i % 2]!.push(mat4(x, y - 0.1, z, a * 3, r.range(0.6, 1.9)));
+      else if (r.chance(0.6)) grass[i % 2]!.push(mat4(x, y - 0.03, z, a * 3, r.range(0.8, 1.7)));
+    } else if (r.chance(0.6)) {
+      const q = r.range(0.4, 1) ** 2 * 3.4 + 0.3;
+      rocks[i % 2]!.push(mat4(x, y - q * 0.12, z, a * 5, [q * r.range(1, 1.5), q * r.range(0.7, 1), q], r.range(-0.3, 0.3), r.range(-0.3, 0.3)));
+      if (y > 0.4 && q > 1 && r.chance(0.09)) birds[r.int(0, 1)]!.push(mat4(x, y + q * 0.5, z, a * 7, 1.5));
+      else if (y > 0.4 && q > 1.5 && r.chance(0.12)) colliders.perch(x, y + q * 0.5, z);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = r.range(0, 6.28), d = r.range(8, 55), x = ISLA.x + Math.cos(a) * d, z = ISLA.z + Math.sin(a) * d, s = r.range(0.45, 0.75);
+    if (slope(x, z) < 0.7) { const y = terrainHeight(x, z); pines[i % 2]!.push(mat4(x, y, z, a * 4, s)); colliders.pole(x, z, 1.4 * s, y + 8.3 * s); }
   }
   const peak = { x: ISLA.x, z: ISLA.z, y: -1e9 };
   for (let x = -30; x <= 30; x += 3) for (let z = -30; z <= 30; z += 3) { const y = terrainHeight(ISLA.x + x, ISLA.z + z); if (y > peak.y) Object.assign(peak, { x: ISLA.x + x, z: ISLA.z + z, y }); }
@@ -194,10 +213,10 @@ function nature(ctx: WorldContext) {
   ctx.scatter(fanPalm(1), fans[0]!, F); ctx.scatter(fanPalm(2, 11.5), fans[1]!, F);
   ctx.scatter(datePalm(3), dates[0]!, F); ctx.scatter(datePalm(4, 5), dates[1]!, F);
   [0, 1].forEach((i) => {
-    ctx.scatter(pine(10 + i), pines[i]!, F, true, C);
-    ctx.scatter(bush(20 + i), bushes[i]!, F, true, 180, 520);
+    ctx.scatter(pine(10 + i), pines[i]!, ctx.leaves, true, C);
+    ctx.scatter(bush(20 + i), bushes[i]!, ctx.leaves, true, 180, 560);
     ctx.scatter(grassTuft(30 + i), grass[i]!, F, false, 130, 190);
-    ctx.scatter(rock(40 + i), rocks[i]!, ctx.solid, true, 220, 750);
+    ctx.scatterLod(rock(40 + i, 4), rock(40 + i, 1), rocks[i]!, ctx.rock, 130, 90, 750);
     ctx.scatter(perchedGeo(i === 1), birds[i]!, ctx.twoSided, true, C, 420);
   });
 }

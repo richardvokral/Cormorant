@@ -11,7 +11,8 @@ npm run dev
 | --- | --- | --- |
 | tažení | šipky / WASD | zatáčení, stoupání, klesání |
 | klepnutí | mezerník | vzlet, silnější záběr křídel |
-| dvojité klepnutí nad vodou | E | potopení pro rybu |
+| dvojité klepnutí | E | přistání na zemi, na lodi nebo nízko na hladinu |
+| dvojité klepnutí výš nad mořem | E | potopení pro rybu |
 | podržení na místě | Q | zpomalení a přistání |
 | nic | nic | rovný let, po 25 sekundách vyhlídková trasa |
 
