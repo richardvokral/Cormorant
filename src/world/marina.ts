@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { BREAKWATER, HARBOR } from '../sim/terrain';
+import { BREAKWATER, HARBOR, terrainHeight } from '../sim/terrain';
 import { oliveTree, rock } from '../entities/plants';
 import { mat4 } from '../render/geo';
 import type { WorldContext } from './context';
 import { house } from './pueblo';
-import { lighthouse, person } from './props';
+import { lighthouse } from './props';
 
 const Q = HARBOR.quayY;
 export const PIERS = [{ x: 288, len: 82 }, { x: 345, len: 92 }, { x: 402, len: 88 }, { x: 452, len: 60 }] as const;
@@ -69,21 +69,26 @@ export function buildMarina(ctx: WorldContext) {
     colliders.perch(x, Q + 5.12, -7.6);
     colliders.pole(x, -8, 0.1, Q + 5);
   }
-  for (let i = 0; i < 26; i++) person(g, r, r.range(226, 470), Q + 0.12, r.range(-16, -1.5), r.range(0, 6.28));
-  for (const p of PIERS) for (let i = 0; i < 2; i++) person(g, r, p.x + r.range(-0.7, 0.7), 0.9, r.range(8, p.len - 8), r.range(0, 6.28));
+  for (let i = 0; i < 4; i++) {
+    const x = r.range(230, 466), z = r.range(-11, -8), a = r.range(0, 6.28), y = terrainHeight(x, z);
+    ctx.people.add('tourist', r.pick(['stand', 'hips']), x, y, z, a);
+    ctx.people.add('lady', 'stand', x - Math.sin(a) * 1.2, y, z - Math.cos(a) * 1.2, a + Math.PI);
+  }
+  for (const p of PIERS) ctx.people.add(r.pick(['tourist', 'girl', 'lady']), r.pick(['stand', 'shade', 'hips']), p.x + r.range(-0.7, 0.7), 0.9, r.range(12, p.len - 8), r.range(0, 6.28));
+  for (let x = 246; x < 462; x += r.range(5.4, 19)) ctx.park(x, -63.6, Math.PI / 2);
 
   // Vlnolam: balvany, zídka a červený maják (viz fotka s kormorány)
   const rocks: THREE.Matrix4[][] = [[], [], []], birds: THREE.Matrix4[][] = [[], []];
   for (let i = 1; i < BREAKWATER.length; i++) {
     const [ax, az] = BREAKWATER[i - 1]!, [bx, bz] = BREAKWATER[i]!, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
     g.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(-uz, ux)).box(0, -1, 0, L + 3.6, 4.7, 3.8, 0xd3b983, 0xc7b795);
-    for (let t = 0; t < L; t += 1.48) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+    for (let t = 0; t < L; t += 1.62) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
       const o = s * (2.6 + k * 2.1 + r.range(-0.6, 0.6)), x = ax + ux * t - uz * o, z = az + uz * t + ux * o;
       const sz = r.range(1.15, 2.05), y = 2.6 - k * 1.2 + r.range(-0.4, 0.3);
       rocks[r.int(0, 2)]!.push(mat4(x, y, z, r.range(0, 6.28), [sz * r.range(0.9, 1.4), sz, sz], r.range(-0.4, 0.4), r.range(-0.4, 0.4)));
       if (k > 0 && i >= 3 && r.chance(0.07)) {
         const top = y + sz * 0.6;
-        if (r.chance(0.55)) birds[r.chance(0.3) ? 1 : 0]!.push(mat4(x, top - 0.08, z, r.range(0, 6.28), 1.5));
+        if (r.chance(0.55)) birds[r.chance(0.3) ? 1 : 0]!.push(mat4(x, top - 0.08, z, r.range(0, 6.28), 1.1));
         else colliders.perch(x, top, z);
       }
     }

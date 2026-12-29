@@ -3,6 +3,7 @@ import { Autopilot } from '../src/sim/autopilot';
 import { Bird, TUNING } from '../src/sim/bird';
 import { Colliders } from '../src/sim/colliders';
 import { PLACES } from '../src/sim/places';
+import { COAST_ROAD, ROADS, STREETS, roadDist } from '../src/sim/roads';
 import { FARO, inlandPoint, terrainHeight } from '../src/sim/terrain';
 
 const DT = 1 / 60;
@@ -139,5 +140,22 @@ describe('stavy', () => {
       for (const p of PLACES) if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < p.r) seen.add(p.id);
     }
     expect(seen.size).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('cesty', () => {
+  it('vedou po souši a souvisle', () => {
+    for (const r of ROADS) r.pts.forEach(([x, z], i) => {
+      expect(terrainHeight(x, z), `${r.kind} ${x.toFixed()},${z.toFixed()}`).toBeGreaterThan(1);
+      if (i) expect(Math.hypot(x - r.pts[i - 1]![0], z - r.pts[i - 1]![1])).toBeLessThan(26);
+    });
+  });
+  it('roadDist je na ose záporný a stranou kladný', () => {
+    const [x, z] = COAST_ROAD.pts[60]!;
+    expect(roadDist(x, z)).toBeLessThan(-2);
+    expect(roadDist(0, 300)).toBe(12);
+  });
+  it('každá ulice ústí na pobřežní silnici', () => {
+    for (const s of STREETS) { const p = inlandPoint(s, 48); expect(roadDist(p.x, p.z)).toBeLessThan(0); }
   });
 });

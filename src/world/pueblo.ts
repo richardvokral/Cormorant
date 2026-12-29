@@ -1,5 +1,6 @@
 /** Barevné městečko nad pláží – inspirace Villajoyosou. */
 import type { Geo } from '../render/geo';
+import { STREETS } from '../sim/roads';
 import { coastSlope, inlandPoint, terrainHeight } from '../sim/terrain';
 import type { WorldContext } from './context';
 
@@ -89,17 +90,19 @@ export function buildPueblo(ctx: WorldContext) {
   };
   const facing = (x: number) => -Math.atan(coastSlope(x)); // průčelí k moři
   const rows = [
-    { d: 58, front: true, f: [3, 5] }, { d: 82, f: [2, 4] }, { d: 106, f: [2, 4] }, { d: 132, f: [2, 3] }, { d: 160, f: [1, 3] }, { d: 190, f: [1, 2] },
+    { d: 60, front: true, f: [3, 5] }, { d: 82, f: [2, 4] }, { d: 106, f: [2, 4] }, { d: 132, f: [2, 3] }, { d: 160, f: [1, 3] }, { d: 190, f: [1, 2] },
   ] as { d: number; front?: boolean; f: [number, number] }[];
   let last = -1;
   rows.forEach((row, ri) => {
     for (let x = -335 + ri * 9; x < 198 - ri * 12; ) {
       const w = r.range(6.5, 11);
+      // Dům se nesmí dotknout ulice, jinak přeskočí na její druhou stranu
+      const st = STREETS.find((s) => x < s + 3.6 && x + w > s - 3.6);
+      if (st !== undefined) { x = st + 3.6; continue; }
       const cx = x + w / 2, p = inlandPoint(cx, row.d + r.range(-1.2, 1.2)), yaw = facing(cx);
       // náměstí s kostelem a ulice k moři
       const square = Math.abs(cx + 70) < (ri === 1 || ri === 2 ? 17 : ri === 0 ? 10 : 0);
-      const street = Math.abs(((cx + 400) % 84) - 42) < 5;
-      if (!square && !street && (ri < 4 || r.chance(0.72))) {
+      if (!square && (ri < 4 || r.chance(0.72))) {
         let c = Math.floor(r.next() * FACADE.length);
         if (c === last) c = (c + 1) % FACADE.length;
         last = c;
@@ -113,6 +116,14 @@ export function buildPueblo(ctx: WorldContext) {
   });
   const c = inlandPoint(-70, 95);
   church(ctx, at(-70).g, at(-70).gl, c.x, terrainHeight(c.x, c.z) + 0.2, c.z, facing(-70));
+
+  // Auta zaparkovaná podél zadních uliček
+  for (const [d, a, b] of [[94, -318, -100], [94, -44, 168], [146, -290, 150], [214, -310, -200]] as const)
+    for (let x = a; x < b; x += r.range(5.5, 30)) {
+      if (STREETS.some((s) => Math.abs(x - s) < 7)) continue;
+      const p = inlandPoint(x, d + 1.45);
+      if (ctx.colliders.solid(p.x, p.z) - terrainHeight(p.x, p.z) < 0.1) ctx.park(p.x, p.z, facing(x) + (r.chance(0.5) ? 1 : -1) * Math.PI / 2);
+    }
 
   // Barevné věžáky na konci zálivu (viz fotka pláže)
   [0xe9b44c, 0x3f7fc0, 0x5da06a, 0xd9564a, 0xe58a3f].forEach((color, i) => {

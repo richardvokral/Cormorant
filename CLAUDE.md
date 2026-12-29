@@ -24,7 +24,11 @@ Relaxační 3D hra pro mobilní prohlížeč. Hráč je kormorán a létá nad s
 
 **Každou vizuální změnu ověř snímkem a opravdu se na něj podívej.** Adresa s `#debug` zpřístupní `window.game` a nespustí smyčku.
 
-`blender/cormorant.py` staví model kormorána, viz `blender/README.md`. `src/assets/cormorant.glb` je vygenerovaný, neupravuj ho ručně.
+`blender/cormorant.py` staví kormorána, `blender/props.py` lidi a auto, viz `blender/README.md`. Soubory v `src/assets/` jsou vygenerované, neupravuj je ručně.
+
+Z Blenderu je jen to, co má oblé tvary a vidí se zblízka (pták, lidé, auta). Domy, terén, voda, cesty, rostliny a obloha vznikají v kódu.
+
+`play` pouštěj samostatně. Vedle běžících `shots` nestíhá a hlásí falešné chyby.
 
 ## Technologie
 
@@ -45,9 +49,13 @@ src/game/      Game.ts – jediné místo, kde se vše propojuje
 
 Pravidla:
 
-- Kormorán je jediný model ze souboru. `Joint` v `entities/cormorant.ts` otáčí kosti v osách ptáka; pózy `fold` a `dry` jsou z Blenderu, mávání a krk dělá kód.
+- `Joint` v `entities/joint.ts` otáčí kosti v osách těla (pták i lidé). U kormorána jsou pózy `fold` a `dry` z Blenderu, mávání a krk dělá kód.
 - `sim/` nesmí importovat `three` ani sahat na DOM.
 - `terrainHeight(x, z)` je jediný zdroj pravdy o tvaru světa. Čte ho fyzika, mesh i shader moře.
+- Cesty jsou čáry v `sim/roads.ts`. Kreslí je shader terénu z `render/roadMap.ts`, stavba světa se jim vyhýbá přes `roadDist()`.
+- Příboj je v `SURF_GLSL` (`render/ocean.ts`) a řídí se vzdáleností od břehu z `shoreField()` v `terrainMesh.ts`.
+- Lidé: `ctx.people.add(kdo, póza, …)`, pózy a chůze jsou úhly kloubů v `entities/people.ts`. Zaparkované auto: `ctx.park()`.
+- Šum do shaderů ber z textury (`render/textures.ts`). Hash přes `fract()` se na mobilech liší a dělá ostré čáry.
 - `WAVES` v `sim/waves.ts` sdílí shader i lodě. Měň jen tam.
 - Ladění letu patří do `TUNING` v `sim/bird.ts`.
 - Všechny světové materiály vytváří `worldMaterial()`. Jinak objekt nedostane opar a za soumraku bude svítit.
@@ -58,7 +66,7 @@ Pravidla:
 
 ## Souřadnice
 
-Metry. +x východ, +z jih (moře), hladina y = 0. `yaw` jako v Three.js: dopředu = (-sin, 0, -cos), kladný doleva. `bank` kladný doprava. Mapa je zhruba 2 × 2 km kolem počátku.
+Metry. Kormorán je schválně větší než ve skutečnosti (`SCALE` v `entities/cormorant.ts`), ale menší než lidé a dveře; když ho měníš, uprav stejným poměrem i vzdálenost kamery. +x východ, +z jih (moře), hladina y = 0. `yaw` jako v Three.js: dopředu = (-sin, 0, -cos), kladný doleva. `bank` kladný doprava. Mapa je zhruba 2 × 2 km kolem počátku.
 
 ## Výkon
 

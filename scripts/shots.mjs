@@ -42,19 +42,27 @@ export const SHOTS = {
   heroDive: { v: L, x: 0, y: 12, z: 250, yaw: 1.57, sec: 0.6, act: 'dive', cam: [3, 1.2, 0.8] },
   heroSwim: { v: L, x: 60, y: 0, z: 90, yaw: 0.6, sec: 2, float: true, cam: [2.6, 1.0, 0.8] },
   colony: { v: L, x: 262, y: 5, z: 196, yaw: 0.9, sec: 0.7 },
+  // Příboj, promenáda a silnice
+  surf: { v: L, x: -40, y: 5, z: -40, yaw: 1.35, sec: 3 },
+  surfP: { v: P, x: 60, y: 4, z: -58, yaw: 1.5, sec: 2.5 },
+  promenade: { v: L, x: 40, y: 7, z: -128, yaw: 1.62, sec: 2 },
+  streets: { v: L, x: -106, y: 50, z: -40, yaw: 0, sec: 1, steer: [0, -0.6] },
+  road: { v: L, x: -600, y: 34, z: 60, yaw: -0.5, sec: 1.5 },
   dusk: { v: L, x: 190, y: 10, z: 60, yaw: 1.3, sec: 3, time: 'soumrak' },
   noon: { v: L, x: -480, y: 45, z: 260, yaw: 0.3, sec: 2, time: 'poledne' },
   high: { v: L, x: 100, y: 200, z: 500, yaw: 0.3, sec: 2, steer: [0, -0.3] },
 };
 
+// Vlastní port, aby šlo pustit víc běhů vedle sebe
+const PORT = 4200 + (process.pid % 1500);
 const filter = process.argv.slice(2);
 mkdirSync('.shots', { recursive: true });
-const server = await preview({ preview: { port: 4188 }, logLevel: 'error' });
+const server = await preview({ preview: { port: PORT }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: P });
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.type(), m.text().slice(0, 1500)));
 page.on('pageerror', (e) => console.log('PAGEERROR', e.stack));
-await page.goto('http://localhost:4188/#debug');
+await page.goto(`http://localhost:${PORT}/#debug`);
 await page.waitForFunction(() => window.game, null, { timeout: 90000 });
 for (const [name, s] of Object.entries(SHOTS)) {
   if (filter.length && !filter.includes(name)) continue;

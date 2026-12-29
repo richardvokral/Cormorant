@@ -4,39 +4,13 @@ import modelUrl from '../assets/cormorant.glb?url';
 import type { Bird } from '../sim/bird';
 import { damp, lerp, rng, smoothstep } from '../sim/math';
 import { Geo } from '../render/geo';
+import { Joint } from './joint';
 import { worldMaterial } from '../render/materials';
 
 const BLACK = 0x1f282c, BRONZE2 = 0x4d4032, WHITE = 0xe9e4d6, YELLOW = 0xe6b13c, BILL = 0x8b8672;
+/** Rozpětí asi 2,3 m: větší než ve skutečnosti (1,4), aby byl na mobilu dobře vidět, ale menší než lidé a dveře. */
+const SCALE = 1.1;
 const ID = new THREE.Quaternion();
-
-/**
- * Kost, kterou otáčíme v osách ptáka (x vpravo, y nahoru, -z dopředu) bez ohledu na to,
- * jak je natočená v Blenderu. Díky tomu se model dá předělat a kód animace zůstane.
- */
-class Joint {
-  private pre: THREE.Quaternion;
-  private post: THREE.Quaternion;
-  private rest: THREE.Vector3;
-  /** Pózy z Blenderu převedené do os ptáka. */
-  fold = ID;
-  dry = ID;
-
-  constructor(readonly bone: THREE.Object3D) {
-    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
-    this.pre = parent.clone().invert();
-    this.post = parent.clone().multiply(bone.quaternion);
-    this.rest = bone.position.clone();
-  }
-  fromClip(q: THREE.Quaternion) {
-    return this.pre.clone().invert().multiply(q).multiply(this.post.clone().invert());
-  }
-  set(d: THREE.Quaternion) {
-    this.bone.quaternion.copy(this.pre).multiply(d).multiply(this.post);
-  }
-  move(v: THREE.Vector3) {
-    this.bone.position.copy(v).applyQuaternion(this.pre).add(this.rest);
-  }
-}
 
 interface Wing { side: number; hum: Joint; uln: Joint; hand: Joint; feathers: Joint[]; primaries: Joint[] }
 
@@ -111,7 +85,7 @@ export class Cormorant {
     this.bill.position.copy(head.worldToLocal(new THREE.Vector3(0, -0.006, -0.79)));
     this.bill.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert());
     head.add(this.bill);
-    this.root.scale.setScalar(1.55);
+    this.root.scale.setScalar(SCALE);
   }
 
   update(dt: number, b: Bird) {

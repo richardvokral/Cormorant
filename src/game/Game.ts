@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AmbientAudio } from '../audio/ambient';
 import { Boats } from '../entities/boats';
 import type { Cormorant } from '../entities/cormorant';
+import type { Props } from '../entities/people';
 import { Fish, Gulls, fishGeo } from '../entities/wildlife';
 import { Gestures } from '../input/gestures';
 import { Atmosphere, TIMES, atmos } from '../render/atmosphere';
@@ -59,8 +60,8 @@ export class Game {
   private caughtTime = 0;
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 
-  constructor(private el: HTMLElement, private model: Cormorant) {
-    this.ctx = new WorldContext(model);
+  constructor(private el: HTMLElement, private model: Cormorant, props: Props) {
+    this.ctx = new WorldContext(model, props);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     const R = this.renderer;
     R.toneMapping = THREE.NeutralToneMapping;
@@ -76,8 +77,9 @@ export class Game {
     const berths = buildMarina(this.ctx);
     buildPueblo(this.ctx);
     this.beam = buildCoast(this.ctx).beam;
+    this.ctx.people.finish(this.ctx.parked);
     this.boats = new Boats(this.ctx.colliders, berths);
-    this.scene.add(this.sky, this.ctx.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root, this.marker);
+    this.scene.add(this.sky, this.ctx.group, this.ctx.people.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root, this.marker);
     this.marker.renderOrder = 9;
 
     this.caught = new THREE.Mesh(fishGeo(), worldMaterial({ params: { side: THREE.DoubleSide } }));
@@ -160,6 +162,7 @@ export class Game {
     atmos.uUnder.value = cam.position.y < 0 ? 1 : 0;
     this.atmosphere.update(dt, this.model.root.position);
     this.ctx.cull(cam.position);
+    this.ctx.people.update(this.time, cam.position);
     this.terrainLod(cam.position);
     this.ocean.update(cam.position);
     this.ocean.uniforms.uBird.value.set(b.pos.x, Math.max(b.pos.y, 0), b.pos.z, b.pos.y > 0 ? 1 : 0);

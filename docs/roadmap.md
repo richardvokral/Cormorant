@@ -20,13 +20,21 @@
 - Kormorán z Blenderu: kostra, jednotlivá pera, textury, složená a sušící se křídla, plovací nohy
 - Stejný model zblízka i pro kolonii na skalách
 
+## Hotovo (0.4)
+
+- Vlnky dobíhají na pláže, lámou se a voda vybíhá po písku; u skal se převaluje pěna
+- Lidé z Blenderu: méně, zato oblečení, v přirozených postojích, někteří se procházejí
+- Kormorán zmenšený vůči světu, na obrazovce stejně velký
+- Pobřežní silnice, dlážděné uličky, náměstí, polní cesta, zaparkovaná a pár jedoucích aut
+- Mraky z předpočítaného šumu (ostrý přechod na mobilu)
+
 ## Další kroky
 
 1. **Ladění na skutečném telefonu** – citlivost, rychlost, vzdálenost kamery, FPS. Bez toho nemá smysl přidávat obsah.
 2. Volba obráceného svislého ovládání (`Gestures.invertY` už existuje, chybí přepínač)
-3. Voda zblízka: brázda za ptákem, kruhy na hladině, bohatší příboj
+3. Voda zblízka: brázda za ptákem, kruhy na hladině
 4. Podmořský svět: posidonie, skály, světelné paprsky
-5. Život: chodící lidé, další ptáci, delfíni u ostrova
+5. Život: další ptáci, delfíni u ostrova
 6. Počasí: vítr, bezvětří, letní déšť
 7. Offline režim (service worker) a PNG ikony pro iOS
 8. Další destinace

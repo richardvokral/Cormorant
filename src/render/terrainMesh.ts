@@ -3,6 +3,7 @@ import { clamp01, lerp, smoothstep } from '../sim/math';
 import { fbm, noise } from '../sim/noise';
 import { WORLD_HALF, beachiness, coastZ, distToBreakwater, terrainHeight } from '../sim/terrain';
 import { worldMaterial } from './materials';
+import { roadTexture } from './roadMap';
 
 const N = 400; // buněk na stranu, 6 m
 const STEP = (WORLD_HALF * 2) / N;
@@ -45,20 +46,48 @@ function colorAt(x: number, z: number, h: number, slope: number) {
   return out;
 }
 
+/** Vzdálenost od čáry pobřeží v metrech, kladná v moři. Podle ní běží vlny ke břehu. */
+function shoreField(H: Float32Array, S: number) {
+  const out = new Float32Array(S * S).fill(99), R = 16, pts: [number, number][] = [];
+  for (let j = 0; j < S - 1; j++) for (let i = 0; i < S - 1; i++) {
+    const a = H[j * S + i]!, b = H[j * S + i + 1]!, c = H[(j + 1) * S + i]!;
+    if (a > 0 !== b > 0) pts.push([i + a / (a - b), j]);
+    if (a > 0 !== c > 0) pts.push([i, j + a / (a - c)]);
+  }
+  for (const [u, v] of pts)
+    for (let j = Math.max(0, Math.ceil(v - R)); j <= Math.min(S - 1, v + R); j++) for (let i = Math.max(0, Math.ceil(u - R)); i <= Math.min(S - 1, u + R); i++)
+      out[j * S + i] = Math.min(out[j * S + i]!, Math.hypot(i - u, j - v) * STEP);
+  for (let i = 0; i < out.length; i++) if (H[i]! > 0) out[i] = -out[i]!;
+  return out;
+}
+/** 1 uvnitř přístavu za vlnolamem, kde je klid. */
+function harborCalm(x: number, z: number) {
+  if (x < 215 || x > 506) return 0;
+  const zs = x < 330 ? lerp(162, 174, (x - 228) / 102) : x < 445 ? lerp(174, 163, (x - 330) / 115) : lerp(163, 125, (x - 445) / 63);
+  return z < zs ? 1 : 0;
+}
+
 export function buildTerrain(scene: THREE.Scene) {
   const S = N + 1, H = new Float32Array(S * S);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) H[j * S + i] = terrainHeight(i * STEP - WORLD_HALF, j * STEP - WORLD_HALF);
 
   // Výšková textura pro shader moře
-  const half = new Uint16Array(S * S);
-  for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(H[i]!);
-  const heightTex = new THREE.DataTexture(half, S, S, THREE.RedFormat, THREE.HalfFloatType);
+  const half = new Uint16Array(S * S * 4), shore = shoreField(H, S);
+  for (let i = 0; i < S * S; i++) {
+    const x = (i % S) * STEP - WORLD_HALF, z = Math.floor(i / S) * STEP - WORLD_HALF, calm = harborCalm(x, z);
+    half[i * 4] = THREE.DataUtils.toHalfFloat(H[i]!);
+    half[i * 4 + 1] = THREE.DataUtils.toHalfFloat(shore[i]!);
+    // Příboj se láme jen u mělkých písečných pláží otevřených do moře
+    half[i * 4 + 2] = THREE.DataUtils.toHalfFloat(x > 200 && x < 520 ? 0 : beachiness(x) * (1 - smoothstep(110, 150, z - coastZ(x))));
+    half[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1 - calm);
+  }
+  const heightTex = new THREE.DataTexture(half, S, S, THREE.RGBAFormat, THREE.HalfFloatType);
   heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
   heightTex.needsUpdate = true;
 
   const at = (i: number, j: number) => H[Math.min(N, Math.max(0, j)) * S + Math.min(N, Math.max(0, i))]!;
 
-  const mat = worldMaterial({ terrain: true });
+  const mat = worldMaterial({ terrain: true, roads: roadTexture() });
   const group = new THREE.Group();
   const lods: { fine: THREE.Mesh; coarse: THREE.Mesh; x: number; z: number }[] = [];
   const size = CHUNK * STEP;
@@ -82,7 +111,7 @@ export function buildTerrain(scene: THREE.Scene) {
       lods.push({ fine, coarse, x: cx, z: cz });
     }
   }
-  group.add(farMountains(mat));
+  group.add(farMountains(worldMaterial({ terrain: true })));
   scene.add(group);
   const update = (cam: THREE.Vector3) => {
     for (const l of lods) {

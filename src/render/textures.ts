@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng } from '../sim/math';
 
-let detail: THREE.DataTexture | undefined, leaves: THREE.CanvasTexture | undefined;
+let clouds: THREE.DataTexture | undefined, detail: THREE.DataTexture | undefined, leaves: THREE.CanvasTexture | undefined;
 
 /** Bezešvá textura povrchu: RG = sklon, B = výška (praskliny), A = jemné zrno. Skály, písek i omítky čtou tutéž. */
 export function detailTexture(size = 256) {
@@ -64,5 +64,33 @@ export function leafTexture(size = 256) {
   const t = (leaves = new THREE.CanvasTexture(cv));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  return t;
+}
+
+/**
+ * Bezešvý měkký šum pro mraky, předpočítaný na CPU. Šum počítaný ve shaderu z `fract()` zaokrouhluje
+ * každý mobil trochu jinak a na hranici buňky pak vznikne ostrá čára přes oblohu.
+ * R a G jsou dva nezávislé šumy s 16 buňkami na opakování.
+ */
+export function cloudTexture(size = 512, cells = 16) {
+  if (clouds) return clouds;
+  const r = rng(41), data = new Uint8Array(size * size * 4), n = cells;
+  for (let ch = 0; ch < 2; ch++) {
+    // Gradientní šum: na rozdíl od hodnotového nemá viditelnou čtvercovou mřížku
+    const g = Array.from({ length: n * n }, () => { const a = r.range(0, Math.PI * 2); return [Math.cos(a), Math.sin(a)] as const; });
+    const dot = (i: number, j: number, x: number, y: number) => { const v = g[(j % n) * n + (i % n)]!; return v[0] * (x - i) + v[1] * (y - j); };
+    const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = (x / size) * n, v = (y / size) * n, i = Math.floor(u), j = Math.floor(v), a = fade(u - i), b = fade(v - j);
+      const s = (dot(i, j, u, v) * (1 - a) + dot(i + 1, j, u, v) * a) * (1 - b) + (dot(i, j + 1, u, v) * (1 - a) + dot(i + 1, j + 1, u, v) * a) * b;
+      data[(y * size + x) * 4 + ch] = Math.max(0, Math.min(255, (0.5 + s * 0.72) * 255));
+    }
+  }
+  const t = (clouds = new THREE.DataTexture(data, size, size));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
   return t;
 }

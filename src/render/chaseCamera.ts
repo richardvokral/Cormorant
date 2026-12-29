@@ -5,7 +5,7 @@ import type { Colliders } from '../sim/colliders';
 
 /** Kamera za ptákem. Horizont se naklání jen málo, aby se nikomu neudělalo špatně. */
 export class ChaseCamera {
-  readonly cam = new THREE.PerspectiveCamera(60, 1, 0.35, 14000);
+  readonly cam = new THREE.PerspectiveCamera(60, 1, 0.3, 14000);
   private yaw = 0;
   private pitch = 0;
   private roll = 0;
@@ -36,10 +36,10 @@ export class ChaseCamera {
     this.pitch = damp(this.pitch, resting ? 0 : b.pitch * (b.mode === 'diving' ? 0.75 : 0.62), 2.6, dt);
     this.roll = damp(this.roll, resting ? 0 : b.bank * 0.2, 3, dt);
 
-    const dist = lerp(portrait ? 5.9 : 4.9, portrait ? 4.8 : 4.1, this.rest) + clamp((b.speed - 13) * 0.07, 0, 1.2) * (1 - this.rest);
-    const height = lerp(portrait ? 1.75 : 1.25, 0.85, this.rest);
+    const dist = lerp(portrait ? 4.3 : 3.6, portrait ? 3.5 : 3, this.rest) + clamp((b.speed - 13) * 0.05, 0, 0.9) * (1 - this.rest);
+    const height = lerp(portrait ? 1.3 : 0.92, 0.62, this.rest);
     const yaw = this.yaw + this.orbit, cp = Math.cos(this.pitch), dx = -Math.sin(yaw) * cp, dy = Math.sin(this.pitch), dz = -Math.cos(yaw) * cp;
-    const lift = this.rest * 0.6; // vsedě míří na vztyčené tělo
+    const lift = this.rest * 0.43; // vsedě míří na vztyčené tělo
     this.pos.set(b.pos.x - dx * dist, b.pos.y - dy * dist + height + lift, b.pos.z - dz * dist);
 
     if (b.mode === 'underwater') this.pos.y = Math.min(this.pos.y, -0.55);
@@ -52,7 +52,7 @@ export class ChaseCamera {
       if (b.mode !== 'diving' || b.pos.y > 1.5) this.pos.y = Math.max(this.pos.y, 0.55);
     }
     const ahead = lerp(13, 1.2, this.rest);
-    this.look.set(b.pos.x + dx * ahead, b.pos.y + dy * ahead + lerp(portrait ? 0.35 : 0.5, portrait ? 1.25 : 0.95, this.rest), b.pos.z + dz * ahead);
+    this.look.set(b.pos.x + dx * ahead, b.pos.y + dy * ahead + lerp(portrait ? 0.35 : 0.5, portrait ? 0.9 : 0.7, this.rest), b.pos.z + dz * ahead);
     this.cam.position.copy(this.pos);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.look);

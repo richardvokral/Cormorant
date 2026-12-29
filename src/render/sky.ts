@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { ATMOS_GLSL, atmos } from './atmosphere';
+import { cloudTexture } from './textures';
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { ...atmos },
+    uniforms: { ...atmos, uCloudTex: { value: cloudTexture() } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `${ATMOS_GLSL}
       varying vec3 vDir;
-      float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+      uniform sampler2D uCloudTex;
+      float vn(vec2 p){ return texture2D(uCloudTex, p / 16.0).r; }
       float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += vn(p) * a; p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.7; a *= 0.5; } return s; }
       void main(){
         vec3 d = normalize(vDir);

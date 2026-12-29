@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { fbm } from '../sim/noise';
 import { FARO, ISLA, STACKS, beachiness, coastSlope, inlandPoint, terrainHeight } from '../sim/terrain';
+import { roadDist } from '../sim/roads';
 import { bush, datePalm, fanPalm, grassTuft, pine, rock } from '../entities/plants';
 import { mat4 } from '../render/geo';
 import type { WorldContext } from './context';
 import { house } from './pueblo';
-import { lighthouse, lounger, person, umbrella } from './props';
+import { lighthouse, lounger, umbrella } from './props';
 
 export function buildCoast(ctx: WorldContext) {
   playa(ctx);
@@ -28,14 +29,33 @@ function playa(ctx: WorldContext) {
       for (const s of [-1, 1]) {
         const lx = p.x + s * 1.05, ly = terrainHeight(lx, p.z);
         lounger(g, r, lx, ly, p.z + 0.4, p.yaw);
-        if (r.chance(0.25)) person(g, r, lx, ly + 0.28, p.z - 0.7, p.yaw, 'lie');
+        if (r.chance(wild ? 0.3 : 0.17)) ctx.people.add(r.pick(['swimmer', 'bather', 'bather']), 'lounge', lx + Math.sin(p.yaw) * 0.02, ly, p.z + 0.02, p.yaw + Math.PI);
       }
       if (r.chance(0.12)) colliders.perch(p.x, p.y + 2.5, p.z);
     }
-    for (let i = 0; i < (wild ? 14 : 70); i++) {
-      const p = put(r.range(a, b), r.range(1, 34));
-      person(g, r, p.x, p.y, p.z, r.range(0, 6.28));
-      if (r.chance(0.35)) g.at(p.x + 1.2, terrainHeight(p.x + 1.2, p.z) + 0.05, p.z, r.range(0, 3)).box(0, 0, 0, 0.9, 0.03, 1.8, r.pick([0xe0644f, 0x3f8fb0, 0xf1c04f, 0xf4eee0]));
+    // Skupinky: na ručnících, ve dvou u vody, rodič s dítětem u pískového hradu
+    const { people } = ctx, sea = Math.PI;
+    for (let i = 0; i < (wild ? 4 : 15); i++) {
+      const x = r.range(a, b), kind = i % 3;
+      if (kind === 0) {
+        const p = put(x, r.range(7, 12));
+        for (const s of [-0.75, 0.75].slice(0, r.int(1, 2))) {
+          const q = { x: p.x + s, z: p.z }, y = terrainHeight(q.x, q.z), sit = r.chance(0.55);
+          g.at(q.x, y + 0.01, q.z, p.yaw).box(0, 0, 0, 0.95, 0.035, 1.9, r.pick([0xc9604c, 0x3f7f9f, 0xe0b659, 0xeee6d6, 0x7fa39a]));
+          // Leží nohama k vodě, sedí čelem k vodě
+          people.add(r.pick(['swimmer', 'bather']), sit ? 'sit' : 'towel', q.x, y + (sit ? 0.03 : 0.04), q.z + (sit ? 0.1 : 0), p.yaw + sea);
+        }
+      } else if (kind === 1) {
+        const p = put(x, r.range(1.5, 5)), a = r.range(0, 6.28);
+        people.add('swimmer', r.pick(['stand', 'hips']), p.x, p.y, p.z, a);
+        if (r.chance(0.8)) people.add('bather', r.pick(['stand', 'shade']), p.x - Math.sin(a) * 1.25, terrainHeight(p.x - Math.sin(a) * 1.25, p.z - Math.cos(a) * 1.25), p.z - Math.cos(a) * 1.25, a + Math.PI + r.range(-0.5, 0.5));
+      } else {
+        const p = put(x, r.range(3.5, 6));
+        people.add('girl', 'crouch', p.x, p.y, p.z, p.yaw + sea, true);
+        if (r.chance(0.6)) people.add('swimmer', 'crouch', p.x + 1.1, p.y, p.z + 0.6, p.yaw + 1.2, true);
+        people.add(r.pick(['lady', 'tourist']), 'stand', p.x - 1.5, terrainHeight(p.x - 1.5, p.z - 0.8), p.z - 0.8, p.yaw + sea + 0.7);
+        g.at(p.x + 0.1, p.y - 0.05, p.z + 0.75, 0.4).cyl(0, 0, 0, 0.42, 0.3, 0.2, 0xc9a26c, 9).cyl(0, 0.2, 0, 0.17, 0.1, 0.24, 0xc9a26c, 7).cyl(0.24, 0.17, 0.1, 0.09, 0.05, 0.17, 0xc9a26c, 6);
+      }
     }
   }
   // Volejbal, dětské hřiště a dřevěné chodníky k vodě
@@ -90,7 +110,7 @@ function cala(ctx: WorldContext) {
       if (i % 30 === 0) colliders.perch(side.x, py + 1.16, side.z);
       prev = side.clone();
     }
-    if (i % 41 === 20) person(g, r, p.x, py + 0.1, p.z, r.range(0, 6.28));
+    if (i % 83 === 40) ctx.people.add(r.pick(['lady', 'tourist']), 'stand', p.x, py + 0.1, p.z, yaw + Math.PI);
   }
   ctx.add(g, ctx.twoSided);
 }
@@ -129,12 +149,12 @@ function nature(ctx: WorldContext) {
   };
   for (let x = -335; x < 210; x += 8.5) {
     if (Math.abs(((x + 400) % 84) - 42) < 4) continue;
-    const p = inlandPoint(x + r.range(-1, 1), 46 + r.range(-0.7, 0.7));
+    const p = inlandPoint(x + r.range(-1, 1), 42.4);
     palm(p.x, p.z);
     if (r.chance(0.22)) { const q = inlandPoint(x, 36); palm(q.x, q.z); }
   }
   for (let x = 222; x < 474; x += 13) palm(x, -13);
-  for (let i = 0; i < 46; i++) { const p = inlandPoint(r.range(560, 980), r.range(42, 105)); if (colliders.solid(p.x, p.z) - terrainHeight(p.x, p.z) < 0.1) palm(p.x, p.z); }
+  for (let i = 0; i < 46; i++) { const p = inlandPoint(r.range(560, 980), r.range(42, 105)); if (colliders.solid(p.x, p.z) - terrainHeight(p.x, p.z) < 0.1 && roadDist(p.x, p.z) > 1) palm(p.x, p.z); }
 
   const slope = (x: number, z: number) => Math.hypot(terrainHeight(x + 2, z) - terrainHeight(x - 2, z), terrainHeight(x, z + 2) - terrainHeight(x, z - 2)) / 4;
   const free = (x: number, z: number) => colliders.solid(x, z) - terrainHeight(x, z) < 0.1;
@@ -146,7 +166,7 @@ function nature(ctx: WorldContext) {
     if (Math.abs(p.z) > 1150 || Math.abs(p.x) > 1180) continue;
     if (!dense && (urban(p.x, d) || fbm(p.x * 0.009, p.z * 0.009, 2) < 0.12)) continue;
     if (beachiness(x) > 0.3 && d < 48) continue;
-    if (slope(p.x, p.z) > 0.65 || !free(p.x, p.z) || (dense && r.chance(0.55))) continue;
+    if (roadDist(p.x, p.z) < 2.2 || slope(p.x, p.z) > 0.65 || !free(p.x, p.z) || (dense && r.chance(0.55))) continue;
     if (dense && Math.abs(d - (34 + Math.sin(x * 0.06) * 5)) < 3.2) continue;
     if (Math.hypot(p.x - FARO.x, p.z - FARO.z) < 24) continue;
     const y = terrainHeight(p.x, p.z), s = r.range(0.6, 1.25);
@@ -157,7 +177,7 @@ function nature(ctx: WorldContext) {
   // Keře, tráva a kameny podél celého pobřeží
   for (let i = 0; i < 9000; i++) {
     const x = r.range(-1120, 1120), near = r.chance(0.72), d = near ? r.range(3, 130) : r.range(80, 420), p = inlandPoint(x, d), y = terrainHeight(p.x, p.z);
-    if (y < 0.9 || Math.abs(p.z) > 1150 || Math.abs(p.x) > 1180 || !free(p.x, p.z)) continue;
+    if (y < 0.9 || Math.abs(p.z) > 1150 || Math.abs(p.x) > 1180 || !free(p.x, p.z) || roadDist(p.x, p.z) < 0.9) continue;
     const sand = beachiness(x), town = urban(p.x, d);
     if (town && d < 46 + 150 * r.next()) continue;
     if (sand > 0.4 && d < 32) continue;
@@ -167,7 +187,7 @@ function nature(ctx: WorldContext) {
     else if (sand < 0.5) { const q = r.range(0.3, 1.6); rocks[i % 2]!.push(mat4(p.x, y, p.z, r.range(0, 6.28), [q * 1.3, q, q], r.range(-0.3, 0.3))); }
   }
   // Balvany v příboji pod útesy
-  for (let i = 0; i < 1700; i++) {
+  for (let i = 0; i < 1500; i++) {
     const x = r.range(-1120, 1120);
     if (beachiness(x) > 0.35 || (x > 195 && x < 520)) continue;
     const p = inlandPoint(x, r.range(-16, 10)), y = terrainHeight(p.x, p.z);
@@ -175,7 +195,7 @@ function nature(ctx: WorldContext) {
     const q = r.range(0.7, 3.2) * (r.chance(0.1) ? 1.7 : 1);
     rocks[i % 2]!.push(mat4(p.x, y + q * 0.12, p.z, r.range(0, 6.28), [q * r.range(1, 1.5), q * r.range(0.7, 1.2), q], r.range(-0.4, 0.4), r.range(-0.4, 0.4)));
     const top = y + q * 0.7;
-    if (q > 1.6 && top > 0.7 && r.chance(0.3)) { if (r.chance(0.4)) birds[r.int(0, 1)]!.push(mat4(p.x, top - 0.12, p.z, r.range(0, 6.28), 1.5)); else colliders.perch(p.x, top, p.z); }
+    if (q > 1.6 && top > 0.7 && r.chance(0.3)) { if (r.chance(0.4)) birds[r.int(0, 1)]!.push(mat4(p.x, top - 0.12, p.z, r.range(0, 6.28), 1.1)); else colliders.perch(p.x, top, p.z); }
   }
   // Ostrov a skalní jehly
   for (let i = 0; i < 2400; i++) {
@@ -195,7 +215,7 @@ function nature(ctx: WorldContext) {
     } else if (r.chance(0.6)) {
       const q = r.range(0.4, 1) ** 2 * 3.4 + 0.3;
       rocks[i % 2]!.push(mat4(x, y - q * 0.12, z, a * 5, [q * r.range(1, 1.5), q * r.range(0.7, 1), q], r.range(-0.3, 0.3), r.range(-0.3, 0.3)));
-      if (y > 0.4 && q > 1 && r.chance(0.09)) birds[r.int(0, 1)]!.push(mat4(x, y + q * 0.5, z, a * 7, 1.5));
+      if (y > 0.4 && q > 1 && r.chance(0.09)) birds[r.int(0, 1)]!.push(mat4(x, y + q * 0.5, z, a * 7, 1.1));
       else if (y > 0.4 && q > 1.5 && r.chance(0.12)) colliders.perch(x, y + q * 0.5, z);
     }
   }
@@ -213,9 +233,9 @@ function nature(ctx: WorldContext) {
   ctx.scatter(datePalm(3), dates[0]!, F); ctx.scatter(datePalm(4, 5), dates[1]!, F);
   [0, 1].forEach((i) => {
     ctx.scatter(pine(10 + i), pines[i]!, ctx.leaves, true, C);
-    ctx.scatter(bush(20 + i), bushes[i]!, ctx.leaves, true, 180, 560);
+    ctx.scatter(bush(20 + i), bushes[i]!, ctx.leaves, true, 150, 400);
     ctx.scatter(grassTuft(30 + i), grass[i]!, F, false, 130, 190);
-    ctx.scatterLod(rock(40 + i, 4), rock(40 + i, 1), rocks[i]!, ctx.rock, 130, 90, 750);
+    ctx.scatterLod(rock(40 + i, 4), rock(40 + i, 1), rocks[i]!, ctx.rock, 130, 80, 560);
     ctx.birds(birds[i]!, i === 1);
   });
 }

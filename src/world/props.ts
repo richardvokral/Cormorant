@@ -1,19 +1,6 @@
 import type { Rng } from '../sim/math';
 import type { Geo } from '../render/geo';
 
-const SKIN = [0xd9a07a, 0xb87a55, 0xe6b592, 0x8f5d40], CLOTH = [0xe25b4b, 0xf2efe6, 0x2f7fa8, 0xf0b83f, 0x3f4a57, 0x55a08c, 0xe88a9a];
-
-/** Drobná stylizovaná postavička. */
-export function person(g: Geo, r: Rng, x: number, y: number, z: number, yaw: number, pose: 'stand' | 'lie' = 'stand') {
-  const skin = r.pick(SKIN), top = r.pick(CLOTH), bottom = r.pick(CLOTH), hair = r.pick([0x2a1d16, 0x5b3a22, 0xc89b55, 0x3a2a22]);
-  if (pose === 'lie') g.at(x, y + 0.16, z, yaw, Math.PI / 2); else g.at(x, y, z, yaw);
-  for (const s of [-1, 1]) {
-    g.box(s * 0.09, 0, s * 0.05, 0.13, 0.5, 0.14, skin).box(s * 0.09, 0.5, 0, 0.16, 0.35, 0.2, bottom);
-    g.rod([s * 0.2, 1.35, 0], [s * 0.3, 0.85, s * 0.08], 0.045, skin);
-  }
-  g.box(0, 0.84, 0, 0.36, 0.56, 0.21, top).blob(0, 1.6, 0, 0.13, 0.15, 0.13, skin, 0).blob(0, 1.66, 0.03, 0.145, 0.13, 0.14, hair, 0);
-}
-
 export function umbrella(g: Geo, r: Rng, x: number, y: number, z: number) {
   const [a, b] = r.pick([[0xf4efe2, 0xe0c48d], [0x2f86a8, 0xf4f1e8], [0xe2604a, 0xf6f0e4], [0xf0bb45, 0xf8f3e6]] as const);
   g.at(x, y, z, r.range(0, 1), 0, r.range(-0.08, 0.08)).cyl(0, 0, 0, 0.035, 0.035, 2.3, 0xe9e2d2, 5).cyl(0, 1.95, 0, 1.35, 0.03, 0.55, a, 12, a, b).cyl(0, 1.94, 0, 1.33, 0.02, 0.4, b, 12, b, b);
