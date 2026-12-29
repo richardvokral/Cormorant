@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Cormorant, perchedGeo } from '../entities/cormorant';
 import { Colliders } from '../sim/colliders';
 import { rng } from '../sim/math';
 import { Geo, scatter } from '../render/geo';
@@ -6,6 +7,17 @@ import { worldMaterial } from '../render/materials';
 
 /** Společné zázemí pro stavitele lokalit: kolize, materiály a sběrné geometrie. */
 export class WorldContext {
+  /** Kormoráni na skalách: podrobný model jen na pár desítek metrů, dál silueta. */
+  private colony: { near: THREE.BufferGeometry; far: THREE.BufferGeometry }[];
+  constructor(private bird: Cormorant) {
+    this.colony = [false, true].map((dry) => ({ near: bird.bake(dry), far: perchedGeo(dry) }));
+  }
+  /** `dry` = suší si křídla. */
+  birds(items: THREE.Matrix4[], dry: boolean) {
+    const c = this.colony[dry ? 1 : 0]!;
+    this.scatterLod(c.near, c.far, items, this.bird.material, 40, 20, 420, this.twoSided);
+  }
+
   readonly colliders = new Colliders();
   readonly group = new THREE.Group();
   readonly r = rng(1234);
@@ -33,9 +45,9 @@ export class WorldContext {
     for (const m of scatter(this.group, g, mat, items, cell, shadow)) if (maxDist < Infinity) this.detail.push({ m, maxDist });
   }
   /** Zblízka podrobný model, z dálky jednoduchý. */
-  scatterLod(near: THREE.BufferGeometry, far: THREE.BufferGeometry, items: THREE.Matrix4[], mat: THREE.Material, cell: number, swap: number, maxDist: number) {
+  scatterLod(near: THREE.BufferGeometry, far: THREE.BufferGeometry, items: THREE.Matrix4[], mat: THREE.Material, cell: number, swap: number, maxDist: number, farMat = mat) {
     for (const m of scatter(this.group, near, mat, items, cell)) this.detail.push({ m, maxDist: swap });
-    for (const m of scatter(this.group, far, mat, items, cell)) this.detail.push({ m, maxDist, minDist: swap });
+    for (const m of scatter(this.group, far, farMat, items, cell)) this.detail.push({ m, maxDist, minDist: swap });
   }
   /** Drobnosti, které v dálce stejně nejsou vidět, se tam ani nekreslí. */
   private detail: { m: THREE.InstancedMesh; maxDist: number; minDist?: number }[] = [];

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AmbientAudio } from '../audio/ambient';
 import { Boats } from '../entities/boats';
-import { Cormorant } from '../entities/cormorant';
+import type { Cormorant } from '../entities/cormorant';
 import { Fish, Gulls, fishGeo } from '../entities/wildlife';
 import { Gestures } from '../input/gestures';
 import { Atmosphere, TIMES, atmos } from '../render/atmosphere';
@@ -33,8 +33,7 @@ export class Game {
   readonly bird: Bird;
   readonly camera: ChaseCamera;
   readonly atmosphere: Atmosphere;
-  private model = new Cormorant();
-  private ctx = new WorldContext();
+  private ctx: WorldContext;
   private ocean: Ocean;
   private sky = createSky();
   private boats: Boats;
@@ -60,7 +59,8 @@ export class Game {
   private caughtTime = 0;
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 
-  constructor(private el: HTMLElement) {
+  constructor(private el: HTMLElement, private model: Cormorant) {
+    this.ctx = new WorldContext(model);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     const R = this.renderer;
     R.toneMapping = THREE.NeutralToneMapping;

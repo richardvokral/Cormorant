@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { fbm } from '../sim/noise';
 import { FARO, ISLA, STACKS, beachiness, coastSlope, inlandPoint, terrainHeight } from '../sim/terrain';
 import { bush, datePalm, fanPalm, grassTuft, pine, rock } from '../entities/plants';
-import { perchedGeo } from '../entities/cormorant';
 import { mat4 } from '../render/geo';
 import type { WorldContext } from './context';
 import { house } from './pueblo';
@@ -217,6 +216,6 @@ function nature(ctx: WorldContext) {
     ctx.scatter(bush(20 + i), bushes[i]!, ctx.leaves, true, 180, 560);
     ctx.scatter(grassTuft(30 + i), grass[i]!, F, false, 130, 190);
     ctx.scatterLod(rock(40 + i, 4), rock(40 + i, 1), rocks[i]!, ctx.rock, 130, 90, 750);
-    ctx.scatter(perchedGeo(i === 1), birds[i]!, ctx.twoSided, true, C, 420);
+    ctx.birds(birds[i]!, i === 1);
   });
 }

@@ -1,215 +1,209 @@
 import * as THREE from 'three';
-import { damp, lerp, rng, smoothstep } from '../sim/math';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import modelUrl from '../assets/cormorant.glb?url';
 import type { Bird } from '../sim/bird';
+import { damp, lerp, rng, smoothstep } from '../sim/math';
 import { Geo } from '../render/geo';
 import { worldMaterial } from '../render/materials';
 
-const BLACK = 0x1f282c, SHEEN = 0x2a464c, BRONZE = 0x6b5a43, BRONZE2 = 0x4d4032, EDGE = 0x14191b, WHITE = 0xe9e4d6, YELLOW = 0xe6b13c, BILL = 0x8b8672;
+const BLACK = 0x1f282c, BRONZE2 = 0x4d4032, WHITE = 0xe9e4d6, YELLOW = 0xe6b13c, BILL = 0x8b8672;
+const ID = new THREE.Quaternion();
 
-/** Díl křídla podél +x; zadní hrana je +z. Každé pero je zvlášť, takže se křídlo umí skládat. */
-function wingPart(len: number, c0: number, c1: number, feathers: number, hand: boolean) {
-  const g = new Geo(rng(5));
-  g.jitter = 0.1;
-  // náběžná kost
-  g.quad([0, 0.022, 0.03], [len, 0.012, 0.02], [len, 0, -0.035], [0, 0, -0.06], SHEEN);
-  g.quad([0, -0.02, 0.04], [0, 0, -0.06], [len, 0, -0.035], [len, -0.012, 0.03], BLACK);
-  for (let i = 0; i < feathers; i++) {
-    const t = i / (feathers - 1), w = (len / feathers) * 0.78;
-    const x = hand ? lerp(0.02, len, t) : lerp(w * 0.5, len - w * 0.3, t);
-    const L = lerp(c0, c1, t);
-    const fan = hand ? lerp(0.12, 1.32, t * t * 0.5 + t * 0.5) : 0.04; // ruční letky se rozevírají do prstů
-    const dx = Math.sin(fan), dz = Math.cos(fan), y = 0.004 - i * 0.0016;
-    const ln = hand ? L * lerp(1, 1.12, Math.sin(t * 2.6)) : L;
-    const P = (along: number, side: number, yy: number): [number, number, number] =>
-      [x + dx * along + dz * side, yy, 0.01 + dz * along - dx * side];
-    const col = i % 2 ? BLACK : 0x2b3539;
-    g.quad(P(0, w * 0.75, y), P(0, -w * 0.75, y), P(ln * 0.86, -w * (hand ? 0.55 : 0.85), y - 0.012), P(ln * 0.86, w * (hand ? 0.55 : 0.85), y - 0.012), col);
-    g.tri(P(ln * 0.86, w * (hand ? 0.55 : 0.85), y - 0.012), P(ln * 0.86, -w * (hand ? 0.55 : 0.85), y - 0.012), P(ln, 0, y - 0.02), EDGE);
-    // krovky s bronzovým leskem
-    if (!hand || t < 0.75) {
-      const cl = L * (hand ? 0.3 : 0.52);
-      g.quad(P(0, w * 0.8, y + 0.016), P(0, -w * 0.8, y + 0.016), P(cl, -w * 0.62, y + 0.006), P(cl, w * 0.62, y + 0.006), i % 2 ? BRONZE : BRONZE2);
-      g.tri(P(cl, w * 0.62, y + 0.006), P(cl, -w * 0.62, y + 0.006), P(cl * 1.14, 0, y + 0.004), EDGE);
-    }
+/**
+ * Kost, kterou otáčíme v osách ptáka (x vpravo, y nahoru, -z dopředu) bez ohledu na to,
+ * jak je natočená v Blenderu. Díky tomu se model dá předělat a kód animace zůstane.
+ */
+class Joint {
+  private pre: THREE.Quaternion;
+  private post: THREE.Quaternion;
+  private rest: THREE.Vector3;
+  /** Pózy z Blenderu převedené do os ptáka. */
+  fold = ID;
+  dry = ID;
+
+  constructor(readonly bone: THREE.Object3D) {
+    const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
+    this.pre = parent.clone().invert();
+    this.post = parent.clone().multiply(bone.quaternion);
+    this.rest = bone.position.clone();
   }
-  return g.build();
-}
-
-function bodyGeo() {
-  const g = new Geo(rng(3));
-  g.jitter = 0.08;
-  g.loft([
-    [0.34, 0.0, 0.012, 0.01, BLACK], [0.27, 0.0, 0.05, 0.035, BLACK], [0.14, -0.002, 0.092, 0.075, SHEEN],
-    [0.0, -0.006, 0.118, 0.1, BRONZE2], [-0.14, -0.004, 0.11, 0.098, SHEEN], [-0.24, 0.006, 0.078, 0.078, BLACK], [-0.31, 0.016, 0.05, 0.053, BLACK],
-  ], 16);
-  // šupinatý hřbet
-  for (let r = 0; r < 6; r++) for (let i = -2; i <= 2; i++) {
-    const z = -0.17 + r * 0.062, x = (i + (r % 2) * 0.5) * 0.034, y = 0.1 - Math.abs(x) * 0.42 - Math.abs(z) * 0.09;
-    g.tri([x - 0.02, y + 0.004, z], [x, y - 0.002, z + 0.064], [x + 0.02, y + 0.004, z], (r + i) % 2 ? BRONZE : BRONZE2);
+  fromClip(q: THREE.Quaternion) {
+    return this.pre.clone().invert().multiply(q).multiply(this.post.clone().invert());
   }
-  // klínový ocas
-  for (let i = -3; i <= 3; i++) {
-    const a = i * 0.115, L = 0.27 - Math.abs(i) * 0.016;
-    const s = Math.sin(a), k = Math.cos(a), w = 0.017;
-    g.quad([-w + s * 0.02, 0.006 - Math.abs(i) * 0.003, 0.24], [s * L - w, -0.004, 0.24 + k * L], [s * L + w, -0.004, 0.24 + k * L], [w + s * 0.02, 0.006 - Math.abs(i) * 0.003, 0.24], i % 2 ? BLACK : 0x22282b);
+  set(d: THREE.Quaternion) {
+    this.bone.quaternion.copy(this.pre).multiply(d).multiply(this.post);
   }
-  return g.build(50);
-}
-
-function neckGeo(r0: number, r1: number, len: number) {
-  const g = new Geo(rng(9));
-  g.jitter = 0.06;
-  g.loft([[0.03, 0, r0 * 0.8, r0 * 0.8, BLACK], [0, 0, r0, r0, BLACK], [-len * 0.5, 0, (r0 + r1) / 2, (r0 + r1) / 2, SHEEN], [-len, 0, r1, r1, BLACK], [-len - 0.02, 0, r1 * 0.7, r1 * 0.7, BLACK]], 12);
-  return g.build(70);
-}
-
-function headGeo() {
-  const g = new Geo(rng(11));
-  g.loft([[0.03, 0, 0.026, 0.026, BLACK], [0, 0.004, 0.037, 0.036, BLACK], [-0.045, 0.006, 0.036, 0.035, BLACK], [-0.08, 0.002, 0.023, 0.023, SHEEN], [-0.092, 0, 0.012, 0.013, YELLOW]], 14);
-  // bílá tvář a žlutá kůže u zobáku
-  for (const s of [-1, 1]) {
-    g.blob(s * 0.022, -0.016, -0.036, 0.02, 0.017, 0.026, WHITE, 0);
-    g.blob(s * 0.016, -0.012, -0.072, 0.014, 0.014, 0.022, YELLOW, 0);
-    g.blob(s * 0.031, 0.014, -0.052, 0.0085, 0.0085, 0.0085, 0x27c2a2, 0);
-    g.blob(s * 0.0365, 0.0145, -0.054, 0.0045, 0.0045, 0.0045, 0x050505, 0);
+  move(v: THREE.Vector3) {
+    this.bone.position.copy(v).applyQuaternion(this.pre).add(this.rest);
   }
-  g.loft([[-0.08, 0.002, 0.014, 0.013, BILL], [-0.14, 0, 0.009, 0.008, BILL], [-0.176, -0.001, 0.007, 0.007, 0x5b584c], [-0.19, -0.012, 0.004, 0.006, 0x3b392f]], 6);
-  return g.build(60);
 }
 
-function footGeo() {
-  const g = new Geo();
-  g.rod([0, 0, 0], [0, -0.1, 0.015], 0.011, 0x24262a);
-  g.tri([0, -0.098, 0.03], [-0.045, -0.1, -0.07], [0, -0.1, -0.09], 0x2d3034).tri([0, -0.098, 0.03], [0, -0.1, -0.09], [0.045, -0.1, -0.07], 0x24262a);
-  return g.build();
-}
+interface Wing { side: number; hum: Joint; uln: Joint; hand: Joint; feathers: Joint[]; primaries: Joint[] }
 
-/** Složené křídlo přiložené k tělu – ukáže se, až když se rozložené zasune. */
-function foldedWingGeo() {
-  const g = new Geo(rng(13));
-  g.jitter = 0.12;
-  g.loft([[0.33, 0.0, 0.008, 0.01, BLACK], [0.2, 0.004, 0.022, 0.05, BLACK], [0.02, 0.006, 0.034, 0.078, BRONZE2], [-0.14, 0.006, 0.034, 0.074, BRONZE], [-0.24, 0, 0.014, 0.03, SHEEN]], 8);
-  for (let r = 0; r < 5; r++) for (let i = 0; i < 4; i++) {
-    const z = -0.17 + r * 0.075, y = 0.055 - i * 0.034 - (r % 2) * 0.012, x = 0.036 - Math.abs(y) * 0.12 - Math.abs(z) * 0.03;
-    g.tri([x, y + 0.02, z], [x - 0.002, y - 0.004, z + 0.08], [x, y - 0.02, z], (r + i) % 2 ? BRONZE : BRONZE2);
-  }
-  return g.build(50);
+/** Vše, co určuje postoj v jednom okamžiku. */
+interface Stance {
+  fold: number; dry: number; upright: number; legs: number; swim: number;
+  amp: number; phase: number; pitch: number; bank: number; look: number; flare: number; t: number;
 }
-
-interface Wing { folded: THREE.Object3D; shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group }
 
 export class Cormorant {
   readonly root = new THREE.Group();
+  /** Bod ve špičce zobáku, kam se věší ulovená ryba. */
   readonly bill = new THREE.Group();
-  private body = new THREE.Group();
-  private neck1 = new THREE.Group();
-  private neck2 = new THREE.Group();
-  private head = new THREE.Group();
-  private feet = new THREE.Group();
-  private wings: Wing[] = [];
+  readonly material: THREE.Material;
+  private skin: THREE.SkinnedMesh;
+  private j: Record<'body' | 'neckA' | 'neckB' | 'neckC' | 'head' | 'tail' | 'legR' | 'legL' | 'footR' | 'footL', Joint>;
+  private wings: Wing[];
   private fold = 1;
   private dry = 0;
   private upright = 1;
+  private legs = 1;
   private look = 0;
+  private flare = 0;
+  private e = new THREE.Euler();
+  private q = new THREE.Quaternion();
+  private p = new THREE.Quaternion();
+  private v = new THREE.Vector3();
 
-  constructor() {
-    const mat = worldMaterial({ gloss: true, params: { side: THREE.DoubleSide, roughness: 0.42, metalness: 0.12 } });
-    const mesh = (g: THREE.BufferGeometry, parent: THREE.Object3D) => {
-      const m = new THREE.Mesh(g, mat);
-      m.castShadow = m.receiveShadow = true;
-      m.frustumCulled = false;
-      parent.add(m);
-      return m;
-    };
+  static async load() {
+    const gltf = await new GLTFLoader().loadAsync(modelUrl);
+    return new Cormorant(gltf.scene, gltf.animations);
+  }
+
+  private constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[]) {
     this.root.rotation.order = 'YXZ';
-    this.root.add(this.body, this.feet);
-    mesh(bodyGeo(), this.body);
-    mesh(neckGeo(0.05, 0.036, 0.15), this.neck1);
-    mesh(neckGeo(0.036, 0.028, 0.14), this.neck2);
-    mesh(headGeo(), this.head);
-    this.body.add(this.neck1);
-    this.neck1.position.set(0, 0.016, -0.3);
-    this.neck1.add(this.neck2);
-    this.neck2.position.z = -0.15;
-    this.neck2.add(this.head);
-    this.head.position.z = -0.14;
-    this.head.add(this.bill);
-    this.bill.position.set(0, -0.012, -0.17);
+    this.root.add(scene);
+    this.root.updateMatrixWorld(true);
+    let skin: THREE.SkinnedMesh | undefined;
+    scene.traverse((o) => { if (o instanceof THREE.SkinnedMesh) skin = o; });
+    if (!skin) throw new Error('V modelu kormorána chybí síť s kostrou');
+    this.skin = skin;
+    const src = skin.material as THREE.MeshStandardMaterial;
+    this.material = worldMaterial({
+      gloss: true,
+      params: { map: src.map, normalMap: src.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: src.roughnessMap, roughness: 1, metalness: 0, side: THREE.DoubleSide, vertexColors: false },
+    });
+    if (src.map) src.map.anisotropy = 8;
+    skin.material = this.material;
+    skin.castShadow = skin.receiveShadow = true;
+    skin.frustumCulled = false;
 
-    const inner = wingPart(0.26, 0.29, 0.28, 7, false), outer = wingPart(0.27, 0.28, 0.25, 7, false), hand = wingPart(0.13, 0.26, 0.32, 8, true);
-    const foldedG = foldedWingGeo();
-    for (const s of [1, -1]) {
-      const side = new THREE.Group();
-      side.scale.x = s;
-      const w: Wing = { folded: mesh(foldedG, side), shoulder: new THREE.Group(), elbow: new THREE.Group(), wrist: new THREE.Group() };
-      w.shoulder.position.set(0.075, 0.045, -0.14);
-      w.elbow.position.set(0.25, 0, 0);
-      w.wrist.position.set(0.26, 0, 0);
-      w.folded.position.set(0.088, 0.022, 0.02);
-      for (const o of [w.shoulder, w.elbow, w.wrist]) o.rotation.order = 'YZX';
-      mesh(inner, w.shoulder); mesh(outer, w.elbow); mesh(hand, w.wrist);
-      w.shoulder.add(w.elbow); w.elbow.add(w.wrist);
-      side.add(w.shoulder);
-      this.body.add(side);
-      this.wings.push(w);
-      const f = mesh(footGeo(), this.feet);
-      f.position.set(s * 0.045, 0, 0);
-    }
+    const joint = (n: string) => {
+      const b = scene.getObjectByName(n);
+      if (!b) throw new Error(`V modelu kormorána chybí kost ${n}`);
+      const j = new Joint(b);
+      for (const pose of ['fold', 'dry'] as const) {
+        const tr = clips.find((c) => c.name === pose)?.tracks.find((k) => k.name === `${n}.quaternion`);
+        if (tr) j[pose] = j.fromClip(new THREE.Quaternion().fromArray(tr.values));
+      }
+      return j;
+    };
+    this.j = Object.fromEntries(['body', 'neckA', 'neckB', 'neckC', 'head', 'tail', 'legR', 'legL', 'footR', 'footL'].map((n) => [n, joint(n)])) as Cormorant['j'];
+    this.wings = [1, -1].map((side) => {
+      const S = side > 0 ? 'R' : 'L', set = (c: string) => {
+        const out: Joint[] = [];
+        for (let i = 0; scene.getObjectByName(`${c}${i}${S}`); i++) out.push(joint(`${c}${i}${S}`));
+        return out;
+      };
+      return { side, hum: joint('hum' + S), uln: joint('uln' + S), hand: joint('hand' + S), feathers: [...set('T'), ...set('S')], primaries: set('P') };
+    });
+    const head = this.j.head.bone;
+    this.bill.position.copy(head.worldToLocal(new THREE.Vector3(0, -0.006, -0.79)));
+    this.bill.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert());
+    head.add(this.bill);
     this.root.scale.setScalar(1.55);
   }
 
   update(dt: number, b: Bird) {
     const rest = b.resting, t = b.time;
-    const tuck = b.mode === 'diving' ? 0.72 : b.mode === 'underwater' ? 0.86 : 0;
+    const tuck = b.mode === 'diving' ? 0.62 : b.mode === 'underwater' ? 0.8 : 0;
     this.fold = damp(this.fold, rest ? 1 : tuck, rest ? 3 : 7, dt);
     // Po chvíli sezení roztáhne křídla a suší je
     const drying = b.mode === 'perched' && b.modeTime > 1.6 && b.modeTime % 34 < 26 ? 1 : 0;
     this.dry = damp(this.dry, drying, 1.6, dt);
     this.upright = damp(this.upright, b.mode === 'perched' ? 1 : 0, 4, dt);
-    const swim = b.mode === 'floating' ? 1 : 0;
+    const flare = b.mode === 'landing' ? smoothstep(0.15, 0.6, b.pitch) : 0;
+    this.flare = damp(this.flare, flare, 6, dt);
+    this.legs = damp(this.legs, b.mode === 'perched' ? 1 : flare * 0.8, 6, dt);
+    const wander = Math.sin(t * 0.7) + Math.sin(t * 0.37 + 2);
+    this.look = damp(this.look, rest ? Math.round(wander) * 0.55 : -b.bank * 0.4, 5, dt);
 
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
     this.root.rotation.set(b.pitch, b.yaw, -b.bank);
-    this.body.rotation.x = this.upright * 1.02;
-    this.body.position.y = this.upright * 0.36 + swim * 0.03;
-    this.feet.position.set(0, lerp(-0.02, 0.1, this.upright), lerp(0.2, 0.02, this.upright));
-    this.feet.rotation.x = (1 - this.upright) * 1.45;
-    this.feet.visible = !swim;
-
-    const amp = b.flap * 0.62, ph = b.flapPhase, fold = this.fold * (1 - this.dry * 0.94);
-    const glide = 1 - b.flap;
-    // Pták se při každém máchnutí nepatrně zhoupne
-    if (!rest) this.body.position.y += -Math.sin(ph - 0.5) * amp * 0.05;
-    this.wings.forEach((w, i) => {
-      const side = i === 0 ? 1 : -1;
-      const beat = Math.sin(ph), open = 1 - fold;
-      const flutter = Math.sin(t * 9 + i) * 0.02 * glide + this.dry * Math.sin(t * 5.5 + i * 0.6) * 0.035;
-      const away = smoothstep(0.86, 0.99, fold);
-      w.shoulder.visible = away < 0.99;
-      w.shoulder.scale.setScalar(Math.max(0.01, 1 - away));
-      w.folded.visible = away > 0.01;
-      w.folded.scale.setScalar(Math.max(0.01, away));
-      w.shoulder.rotation.y = -fold * 0.95 + open * (-0.05 - Math.max(0, -b.pitch) * 0.35) + this.dry * 0.1;
-      w.shoulder.rotation.z = open * (0.1 + 0.07 * glide + beat * amp + side * b.bank * 0.06) - fold * 0.1 + flutter;
-      w.elbow.rotation.y = fold * 0.45 + open * 0.1 + this.dry * 0.12;
-      w.elbow.rotation.z = open * (-0.05 + Math.sin(ph - 0.75) * amp * 0.5) + flutter;
-      w.wrist.rotation.y = -fold * 1.1 - open * (0.14 + Math.max(0, -b.pitch) * 0.5) - this.dry * 0.3;
-      w.wrist.rotation.z = open * (-0.06 + Math.sin(ph - 1.35) * amp * 0.72) + flutter * 1.6;
+    this.pose({
+      fold: this.fold * (1 - this.dry), dry: this.dry, upright: this.upright, legs: this.legs, swim: b.mode === 'floating' ? 1 : 0,
+      amp: b.flap * 0.62, phase: b.flapPhase, pitch: b.pitch, bank: b.bank, look: this.look, flare: this.flare, t,
     });
+  }
 
-    // Krk: v letu natažený, vsedě esíčko; hlava drží horizont
-    const up = Math.max(this.upright, swim * 0.95);
-    this.neck1.rotation.x = lerp(0.1, swim ? 1.0 : 0.5, up);
-    this.neck2.rotation.x = lerp(0.02, swim ? 0.15 : -0.35, up);
-    this.head.rotation.x = -(this.neck1.rotation.x + this.neck2.rotation.x + this.body.rotation.x) - b.pitch * 0.45 * (1 - up) + up * 0.08;
-    const wander = Math.sin(t * 0.7) + Math.sin(t * 0.37 + 2);
-    this.look = damp(this.look, rest ? Math.round(wander) * 0.55 : -b.bank * 0.4, 5, dt);
-    this.head.rotation.y = this.look;
-    this.root.visible = true;
+  private turn(j: Joint, x: number, y = 0, z = 0, order: THREE.EulerOrder = 'XYZ') {
+    j.set(this.q.setFromEuler(this.e.set(x, y, z, order)));
+  }
+  /** Póza z Blenderu (rozložené → složené → sušení) a přes ni pohyb z letu. */
+  private blend(j: Joint, s: Stance, y = 0, z = 0) {
+    this.p.copy(ID).slerp(j.fold, s.fold).slerp(j.dry, s.dry);
+    j.set(this.q.setFromEuler(this.e.set(0, y, z, 'ZYX')).multiply(this.p));
+  }
+
+  private pose(s: Stance) {
+    const { j } = this, up = s.upright, open = 1 - Math.min(1, s.fold + s.dry), beat = Math.sin(s.phase), glide = 1 - s.amp / 0.62;
+    // Tělo se při každém máchnutí nepatrně zhoupne
+    this.v.set(0, up * 0.36 + s.swim * 0.03 - Math.sin(s.phase - 0.5) * s.amp * 0.05 * open, 0);
+    j.body.move(this.v);
+    const bx = up * 1.01;
+    this.turn(j.body, bx);
+
+    // Krk: v letu natažený, vsedě a na vodě esíčko; hlava drží horizont
+    const k = Math.max(up, s.swim), a = lerp(0.07, lerp(0.49, 1.0, s.swim), k), b = lerp(0.03, lerp(0.04, 0.42, s.swim), k), c = lerp(-0.05, lerp(-0.6, -0.55, s.swim), k);
+    this.turn(j.neckA, a);
+    this.turn(j.neckB, b, s.look * 0.15);
+    this.turn(j.neckC, c, s.look * 0.25);
+    this.turn(j.head, -(bx + a + b + c) - s.pitch * 0.45 * (1 - k) + k * 0.06, s.look * 0.7);
+    this.turn(j.tail, -s.flare * 0.5 - up * 0.12, 0, -s.bank * 0.35);
+
+    const dive = Math.max(0, -s.pitch);
+    for (const w of this.wings) {
+      const m = w.side, ph = s.phase, flutter = Math.sin(s.t * 9 + m) * 0.015 * glide * open + s.dry * Math.sin(s.t * 5.5 + m * 0.6) * 0.035;
+      this.blend(w.hum, s, m * open * (-0.03 - dive * 0.35), m * (open * (0.1 + 0.05 * glide + beat * s.amp + m * s.bank * 0.06) + flutter));
+      this.blend(w.uln, s, m * open * 0.04, m * (open * (-0.05 + Math.sin(ph - 0.75) * s.amp * 0.5) + flutter));
+      this.blend(w.hand, s, m * open * (-0.05 - dive * 0.5), m * (open * (-0.05 + Math.sin(ph - 1.35) * s.amp * 0.62) + flutter * 1.6));
+      for (const f of w.feathers) this.blend(f, s);
+      // Ruční letky se při záběru dolů prohnou nahoru, krajní nejvíc
+      const flex = open * (0.05 * glide - Math.cos(ph - 0.9) * s.amp * 0.34);
+      w.primaries.forEach((f, i) => { const n = i / (w.primaries.length - 1); this.blend(f, s, 0, m * flex * n * n); });
+    }
+
+    // Nohy: vsedě pod tělem, v letu natažené dozadu pod ocas, na vodě pádlují
+    this.v.set(0, lerp(-0.172, -0.2, s.swim) * (1 - up), 0.1 * (1 - up));
+    for (const [leg, foot, m] of [[j.legR, j.footR, 1], [j.legL, j.footL, -1]] as const) {
+      const paddle = s.swim * Math.sin(s.t * 3.2 + m * 1.57) * 0.45;
+      leg.move(this.v);
+      this.turn(leg, lerp(lerp(-1.5, -0.5, s.swim), s.flare * 0.5, s.legs) + paddle);
+      this.turn(foot, lerp(lerp(-1.6, -0.2, s.swim), 0, s.legs));
+    }
+  }
+
+  /** Zmrazí sedící pózu do obyčejné geometrie pro kolonii na skalách. */
+  bake(drying: boolean) {
+    const { root, skin } = this, at = root.matrix.clone();
+    root.matrixAutoUpdate = false;
+    root.matrix.identity();
+    this.pose({ fold: drying ? 0 : 1, dry: drying ? 1 : 0, upright: 1, legs: 1, swim: 0, amp: 0, phase: 0, pitch: 0, bank: 0, look: 0.4, flare: 0, t: 0 });
+    root.updateMatrixWorld(true);
+    skin.skeleton.update();
+    const src = skin.geometry, g = new THREE.BufferGeometry(), n = src.attributes.position!.count, pos = new Float32Array(n * 3), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) skin.getVertexPosition(i, v).applyMatrix4(skin.matrixWorld).toArray(pos, i * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', src.attributes.uv!);
+    g.setIndex(src.index);
+    g.computeVertexNormals();
+    root.matrix.copy(at);
+    root.matrixAutoUpdate = true;
+    return g;
   }
 }
 
-/** Statická sedící kolonie na skalách – jedna geometrie, mnoho instancí. */
+/** Zjednodušená silueta pro kolonii v dálce; zblízka se kreslí model z Blenderu (`bake`). */
 export function perchedGeo(drying: boolean) {
   const g = new Geo(rng(drying ? 21 : 20));
   g.jitter = 0.1;

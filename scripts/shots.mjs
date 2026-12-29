@@ -34,6 +34,14 @@ export const SHOTS = {
   land: { v: L, x: -420, y: 32, z: 60, yaw: 0.3, sec: 14, act: 'land' },
   boat: { v: P, x: 100, y: 7, z: 95, yaw: 1.57, sec: 14, act: 'boat' },
   aim: { v: P, x: 100, y: 7, z: 95, yaw: 1.57, sec: 0.8, act: 'aim' },
+  // Pták zblízka: cam = [vzdálenost, úhel od zádi, výška]
+  heroFly: { v: L, x: 60, y: 9, z: 120, yaw: 1.57, sec: 3.3, cam: [2.6, 0.9, 0.9] },
+  heroFront: { v: L, x: 60, y: 9, z: 120, yaw: 1.57, sec: 3.6, cam: [2.4, 2.5, 0.35] },
+  heroDry: { v: L, x: 283, y: 3.6, z: 83.2, yaw: 1.45, sec: 6, fly: false, cam: [3, 0.5, 1.3] },
+  heroSit: { v: L, x: 283, y: 3.6, z: 83.2, yaw: 1.45, sec: 1.4, fly: false, cam: [2.6, 1.9, 1.0] },
+  heroDive: { v: L, x: 0, y: 12, z: 250, yaw: 1.57, sec: 0.6, act: 'dive', cam: [3, 1.2, 0.8] },
+  heroSwim: { v: L, x: 60, y: 0, z: 90, yaw: 0.6, sec: 2, float: true, cam: [2.6, 1.0, 0.8] },
+  colony: { v: L, x: 262, y: 5, z: 196, yaw: 0.9, sec: 0.7 },
   dusk: { v: L, x: 190, y: 10, z: 60, yaw: 1.3, sec: 3, time: 'soumrak' },
   noon: { v: L, x: -480, y: 45, z: 260, yaw: 0.3, sec: 2, time: 'poledne' },
   high: { v: L, x: 100, y: 200, z: 500, yaw: 0.3, sec: 2, steer: [0, -0.3] },
@@ -71,6 +79,12 @@ for (const [name, s] of Object.entries(SHOTS)) {
     }
     step(Math.round(s.sec * 60));
     g.gestures.update = real;
+    if (s.cam) {
+      const c = g.camera.cam, p = g.bird.pos, a = g.bird.yaw + s.cam[1], rest = g.bird.mode === 'perched' ? 0.8 : 0;
+      c.position.set(p.x + Math.sin(a) * s.cam[0], p.y + s.cam[2] + rest * 0.5, p.z + Math.cos(a) * s.cam[0]);
+      c.up.set(0, 1, 0);
+      c.lookAt(p.x, p.y + rest, p.z);
+    }
     g.render();
   }, s);
   if (!s.start) await page.addStyleTag({ content: '.title,.toast,.hint{display:none}' });

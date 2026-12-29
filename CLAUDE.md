@@ -19,11 +19,12 @@ Relaxační 3D hra pro mobilní prohlížeč. Hráč je kormorán a létá nad s
 | `npm run check` | typy, testy a build – povinné před pushem |
 | `npm run build && npm run shots [-- start cala …]` | snímky z pevných míst do `.shots/`, vypíše i počet trojúhelníků |
 | `npm run build && npm run play` | skutečná gesta v běžící hře |
-| `npm run build:single` | celá hra v jednom HTML (`.single/index.html`) |
 
 `shots` a `play` potřebují Playwright; v cloudovém prostředí Claude Code je předinstalovaný, není v závislostech.
 
 **Každou vizuální změnu ověř snímkem a opravdu se na něj podívej.** Adresa s `#debug` zpřístupní `window.game` a nespustí smyčku.
+
+`blender/cormorant.py` staví model kormorána, viz `blender/README.md`. `src/assets/cormorant.glb` je vygenerovaný, neupravuj ho ručně.
 
 ## Technologie
 
@@ -44,6 +45,7 @@ src/game/      Game.ts – jediné místo, kde se vše propojuje
 
 Pravidla:
 
+- Kormorán je jediný model ze souboru. `Joint` v `entities/cormorant.ts` otáčí kosti v osách ptáka; pózy `fold` a `dry` jsou z Blenderu, mávání a krk dělá kód.
 - `sim/` nesmí importovat `three` ani sahat na DOM.
 - `terrainHeight(x, z)` je jediný zdroj pravdy o tvaru světa. Čte ho fyzika, mesh i shader moře.
 - `WAVES` v `sim/waves.ts` sdílí shader i lodě. Měň jen tam.

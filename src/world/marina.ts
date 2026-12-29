@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { BREAKWATER, HARBOR } from '../sim/terrain';
 import { oliveTree, rock } from '../entities/plants';
-import { perchedGeo } from '../entities/cormorant';
 import { mat4 } from '../render/geo';
 import type { WorldContext } from './context';
 import { house } from './pueblo';
@@ -78,7 +77,7 @@ export function buildMarina(ctx: WorldContext) {
   for (let i = 1; i < BREAKWATER.length; i++) {
     const [ax, az] = BREAKWATER[i - 1]!, [bx, bz] = BREAKWATER[i]!, L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
     g.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(-uz, ux)).box(0, -1, 0, L + 3.6, 4.7, 3.8, 0xd3b983, 0xc7b795);
-    for (let t = 0; t < L; t += 1.4) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+    for (let t = 0; t < L; t += 1.48) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
       const o = s * (2.6 + k * 2.1 + r.range(-0.6, 0.6)), x = ax + ux * t - uz * o, z = az + uz * t + ux * o;
       const sz = r.range(1.15, 2.05), y = 2.6 - k * 1.2 + r.range(-0.4, 0.3);
       rocks[r.int(0, 2)]!.push(mat4(x, y, z, r.range(0, 6.28), [sz * r.range(0.9, 1.4), sz, sz], r.range(-0.4, 0.4), r.range(-0.4, 0.4)));
@@ -90,7 +89,7 @@ export function buildMarina(ctx: WorldContext) {
     }
   }
   rocks.forEach((l, i) => ctx.scatterLod(rock(400 + i, 2, 24), rock(400 + i, 1, 12), l, ctx.rock, 60, 50, 900));
-  birds.forEach((l, i) => ctx.scatter(perchedGeo(i === 1), l, ctx.twoSided, true, 260, 420));
+  birds.forEach((l, i) => ctx.birds(l, i === 1));
 
   const [lx, lz] = BREAKWATER[4]!;
   const top = lighthouse(g, lx, 3.4, lz, 8, 1.5, 0xd23b35, 0xd23b35);

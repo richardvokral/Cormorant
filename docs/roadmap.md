@@ -15,17 +15,21 @@
 - Kroužek ukazuje místo, na které pták míří; návod k ovládání v deníku
 - Skály, útesy, balvany, keře a stromy bez hranatých tvarů, dvě úrovně detailu
 
+## Hotovo (0.3)
+
+- Kormorán z Blenderu: kostra, jednotlivá pera, textury, složená a sušící se křídla, plovací nohy
+- Stejný model zblízka i pro kolonii na skalách
+
 ## Další kroky
 
 1. **Ladění na skutečném telefonu** – citlivost, rychlost, vzdálenost kamery, FPS. Bez toho nemá smysl přidávat obsah.
 2. Volba obráceného svislého ovládání (`Gestures.invertY` už existuje, chybí přepínač)
 3. Voda zblízka: brázda za ptákem, kruhy na hladině, bohatší příboj
 4. Podmořský svět: posidonie, skály, světelné paprsky
-5. Kormorán z Blenderu (GLB s kostrou), pokud procedurální model přestane stačit
-6. Život: chodící lidé, další ptáci, delfíni u ostrova
-7. Počasí: vítr, bezvětří, letní déšť
-8. Offline režim (service worker) a PNG ikony pro iOS
-9. Další destinace
+5. Život: chodící lidé, další ptáci, delfíni u ostrova
+6. Počasí: vítr, bezvětří, letní déšť
+7. Offline režim (service worker) a PNG ikony pro iOS
+8. Další destinace
 
 ## Záměrně ne
 

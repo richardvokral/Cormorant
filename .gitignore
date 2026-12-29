@@ -6,3 +6,5 @@ dist
 .env*
 .vercel
 .single
+.venv-blender/
+*.blend1
