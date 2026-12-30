@@ -60,6 +60,9 @@ export const ROAD_GLSL = /* glsl */ `
     slab *= 1.0 - 0.35 * near * smoothstep(0.42, 0.49, abs(fract(rd.b * 5.0) - 0.5));
     diffuseColor.rgb = mix(diffuseColor.rgb, slab, walk);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.61, 0.53), walk * (1.0 - smoothstep(0.12, 0.12 + aa, abs(ax - 2.85))));
+    // Mimo město štěrková krajnice
+    float verge = asphalt * (1.0 - town) * (1.0 - smoothstep(3.0, 4.1, ax + (tx.b - 0.5) * 1.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.45, 0.31) * (0.8 + 0.35 * blot + 0.5 * grain), verge * 0.85);
     float edge = ${f(HALF.asphalt)} * asphalt + ${f(HALF.cobble)} * cobble + (${f(HALF.dirt)} + tx.b * 0.7 - 0.3) * dirt;
     road = 1.0 - smoothstep(edge - aa, edge + aa, ax);
     vec3 tar = vec3(0.155, 0.150, 0.146) * (0.82 + 0.4 * blot + 0.5 * grain);

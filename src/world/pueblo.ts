@@ -1,6 +1,6 @@
 /** Barevné městečko nad pláží – inspirace Villajoyosou. */
 import type { Geo } from '../render/geo';
-import { STREETS } from '../sim/roads';
+import { STREETS, coastRoadDist } from '../sim/roads';
 import { coastSlope, inlandPoint, terrainHeight } from '../sim/terrain';
 import type { WorldContext } from './context';
 
@@ -102,7 +102,7 @@ export function buildPueblo(ctx: WorldContext) {
       const cx = x + w / 2, p = inlandPoint(cx, row.d + r.range(-1.2, 1.2)), yaw = facing(cx);
       // náměstí s kostelem a ulice k moři
       const square = Math.abs(cx + 70) < (ri === 1 || ri === 2 ? 17 : ri === 0 ? 10 : 0);
-      if (!square && (ri < 4 || r.chance(0.72))) {
+      if (!square && coastRoadDist(p.x, p.z) > 10.5 && (ri < 4 || r.chance(0.72))) {
         let c = Math.floor(r.next() * FACADE.length);
         if (c === last) c = (c + 1) % FACADE.length;
         last = c;

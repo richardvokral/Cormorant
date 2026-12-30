@@ -3,7 +3,7 @@ import { Autopilot } from '../src/sim/autopilot';
 import { Bird, TUNING } from '../src/sim/bird';
 import { Colliders } from '../src/sim/colliders';
 import { PLACES } from '../src/sim/places';
-import { COAST_ROAD, ROADS, STREETS, roadDist } from '../src/sim/roads';
+import { COAST_PROFILE, COAST_ROAD, ROADS, STREETS, roadDist } from '../src/sim/roads';
 import { FARO, inlandPoint, terrainHeight } from '../src/sim/terrain';
 
 const DT = 1 / 60;
@@ -149,6 +149,17 @@ describe('cesty', () => {
       expect(terrainHeight(x, z), `${r.kind} ${x.toFixed()},${z.toFixed()}`).toBeGreaterThan(1);
       if (i) expect(Math.hypot(x - r.pts[i - 1]![0], z - r.pts[i - 1]![1])).toBeLessThan(26);
     });
+  });
+  it('pobřežní silnice nemá ostré zatáčky, prudká stoupání ani příčný sklon', () => {
+    const { pts } = COAST_ROAD, K = 3;
+    for (let i = K; i < pts.length - K; i++) {
+      const [ax, az] = pts[i - K]!, [x, z] = pts[i]!, [bx, bz] = pts[i + K]!, at = `${x.toFixed()},${z.toFixed()}`;
+      const u = [x - ax, z - az] as const, v = [bx - x, bz - z] as const, L = Math.hypot(...u) + Math.hypot(...v);
+      const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
+      expect(L / 2 / Math.max(turn, 1e-6), `poloměr ${at}`).toBeGreaterThan(35);
+      expect(Math.abs(COAST_PROFILE[i + K]! - COAST_PROFILE[i - K]!) / L, `stoupání ${at}`).toBeLessThan(0.13);
+      for (const s of [-3, 3]) expect(Math.abs(terrainHeight(x - ((bz - az) / L) * s, z + ((bx - ax) / L) * s) - terrainHeight(x, z)), `sklon ${at}`).toBeLessThan(0.1);
+    }
   });
   it('roadDist je na ose záporný a stranou kladný', () => {
     const [x, z] = COAST_ROAD.pts[60]!;
