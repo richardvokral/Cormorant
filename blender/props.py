@@ -131,7 +131,8 @@ def weights(p, loose=False):
     if p.z > 1.515 and abs(p.x) < 0.15:
         return {'head': 1.0}
     side = 'R' if p.x > 0 else 'L'
-    arm = abs(p.x) > 0.158 + max(0, 1.30 - p.z) * 0.10 and p.z > 0.70
+    # široká sukně sahá až k předloktí, ale za rukou se zvedat nemá
+    arm = not loose and abs(p.x) > 0.158 + max(0, 1.30 - p.z) * 0.10 and p.z > 0.70
     c = {}
     if arm:
         # rameno přechází do hrudníku

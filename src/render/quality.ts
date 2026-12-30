@@ -9,6 +9,8 @@ export class Quality {
   private readonly max = Math.min(devicePixelRatio || 1, 2);
   private readonly min = Math.min(0.8, this.max);
   private noShadow = false;
+  /** Telefon nestíhá ani na nejnižší rozlišení; druhý pohled už mu nepřidávat. */
+  get weak() { return this.noShadow; }
 
   constructor(private renderer: THREE.WebGLRenderer, private sun: THREE.DirectionalLight, private apply: () => void) {
     this.scale = Math.min(this.max, 1.6);

@@ -28,6 +28,14 @@
 - Pobřežní silnice, dlážděné uličky, náměstí, polní cesta, zaparkovaná a pár jedoucích aut
 - Mraky z předpočítaného šumu (ostrý přechod na mobilu)
 
+## Hotovo (0.5)
+
+- Nadílka: klepnutí dvěma prsty (pravé tlačítko, P) a kdo je dole, zahrozí pěstí v malé pohlednici. Hra to neprozradí hned, jen napoví
+- Úvodní obrazovka s ukazatelem načítání
+- Hezčí lodě: oblé trupy, kokpity, zábradlí, každá ve vlastních barvách
+- Pobřežní silnice bez smyček, se zářezy a náspy
+- Když je na lov mělko nebo vysoko, kormorán řekne proč
+
 ## Další kroky
 
 1. **Ladění na skutečném telefonu** – citlivost, rychlost, vzdálenost kamery, FPS. Bez toho nemá smysl přidávat obsah.
@@ -36,8 +44,9 @@
 4. Podmořský svět: posidonie, skály, světelné paprsky
 5. Život: další ptáci, delfíni u ostrova
 6. Počasí: vítr, bezvětří, letní déšť
-7. Offline režim (service worker) a PNG ikony pro iOS
-8. Další destinace
+7. Rovná hrana stínů kopců při nízkém slunci (okraj stínové mapy)
+8. Offline režim (service worker) a PNG ikony pro iOS
+9. Další destinace
 
 ## Záměrně ne
 

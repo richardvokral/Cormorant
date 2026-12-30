@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import propsUrl from '../assets/props.glb?url';
 import { COAST_ROAD } from '../sim/roads';
+import type { Target } from '../sim/droppings';
 import { type Rng, lerp } from '../sim/math';
 import { inlandPoint, terrainHeight } from '../sim/terrain';
 import { walkDepth, worldMaterial } from '../render/materials';
 import { Joint } from './joint';
+import { KID_HEAD, type Lower, Reaction } from './reaction';
 
 export type Who = 'swimmer' | 'tourist' | 'bather' | 'lady' | 'girl';
 export type Pose = 'stand' | 'hips' | 'shade' | 'sit' | 'towel' | 'lounge' | 'crouch';
-type Angles = Record<string, readonly [number, number, number]>;
-interface Shape { drop: number; j: Angles }
+export type Angles = Record<string, readonly [number, number, number]>;
+export interface Shape { drop: number; j: Angles }
 
 /** Úhly kloubů v osách těla: x = předklon/zdvih dopředu, z = do strany (vpravo kladně). `drop` posune tělo dolů. */
 const POSES: Record<Pose, Shape> = {
@@ -41,7 +44,11 @@ const FIXED = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xffffff, 0x1b2830, 0x262
 const lin = (h: number) => new THREE.Color(h);
 
 interface Model { skin: THREE.SkinnedMesh; joints: Map<string, Joint>; region: Uint8Array; ao: Float32Array }
-interface Placed { who: Who; pose: Pose; m: THREE.Matrix4; colors: THREE.Color[]; kid: boolean }
+/** Úsek indexů jednoho člověka ve slité síti, aby šel na chvíli schovat. */
+interface Slice { index: THREE.BufferAttribute; start: number; saved: ArrayLike<number> }
+interface Placed { who: Who; pose: Pose; m: THREE.Matrix4; colors: THREE.Color[]; kid: boolean; slices: Slice[]; head: THREE.Vector3 }
+/** Kdo dostane nadílku. `freeze` ho vyndá ze scény (nebo zastaví při chůzi) a vrátí, z jaké pózy reaguje. */
+export interface Victim extends Target { kind: 'person'; who: Who; kid: boolean; lower: Lower; /** Výška země pod nohama a kam se dívá. */ feet: number; yaw: number; busy: boolean; colors: THREE.Color[]; freeze(on: boolean): { base: Shape; m: THREE.Matrix4 } }
 
 /** Lidé a auta z Blenderu (blender/props.py). */
 export class Props {
@@ -61,12 +68,16 @@ export class Props {
     });
   }
 
+  private apply(m: Model, s: Shape, kid: boolean) {
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (const [id, j] of m.joints) { const a = s.j[id]; j.set(a ? q.setFromEuler(e.set(a[0], a[1], a[2], 'ZYX')) : q.identity()); }
+    m.joints.get('head')!.bone.scale.setScalar(kid ? KID_HEAD : 1);
+    this.scene.updateMatrixWorld(true);
+  }
   /** Spočítá polohy vrcholů v daném postoji. Dítě = menší tělo s větší hlavou. */
   private shape(name: string, s: Shape, kid = false) {
-    const m = this.models.get(name)!, q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), n = m.region.length, pos = new Float32Array(n * 3);
-    for (const [id, j] of m.joints) { const a = s.j[id]; j.set(a ? q.setFromEuler(e.set(a[0], a[1], a[2], 'ZYX')) : q.identity()); }
-    m.joints.get('head')!.bone.scale.setScalar(kid ? 1.32 : 1);
-    this.scene.updateMatrixWorld(true);
+    const m = this.models.get(name)!, v = new THREE.Vector3(), n = m.region.length, pos = new Float32Array(n * 3);
+    this.apply(m, s, kid);
     m.skin.skeleton.update();
     for (let i = 0; i < n; i++) { m.skin.getVertexPosition(i, v).applyMatrix4(m.skin.matrixWorld); v.y -= s.drop; v.toArray(pos, i * 3); }
     const g = new THREE.BufferGeometry();
@@ -76,14 +87,41 @@ export class Props {
     return { g, m };
   }
 
-  private cache = new Map<string, ReturnType<Props['shape']>>();
+  /** Živá kopie všech postav se společnou kostrou, pro reakci na nadílku. */
+  actor() {
+    this.apply(this.models.get('tourist')!, { drop: 0, j: {} }, false); // klouby se měří z výchozí pózy
+    const root = clone(this.scene), skins = new Map<string, THREE.SkinnedMesh>(), joints = new Map<string, Joint>();
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) skins.set(o.name, o);
+      else if (o instanceof THREE.Mesh) o.visible = false;
+      if (o instanceof THREE.Bone) joints.set(o.name, new Joint(o));
+    });
+    return { root, skins, joints };
+  }
+  /** Barvy vrcholů postavy v daném oblečení. */
+  paint(who: string, colors: THREE.Color[]) {
+    const { region, ao } = this.models.get(who)!, out = new Float32Array(region.length * 3);
+    for (let i = 0; i < region.length; i++) (colors[region[i]!] ?? lin(FIXED[region[i]!]!)).toArray(out, i * 3);
+    return out.map((v, i) => v * ao[Math.floor(i / 3)]!);
+  }
+  /** Vršek hlavy v dané póze, v souřadnicích postavy. */
+  private headTop(s: Shape, kid: boolean) {
+    const m = this.models.get('tourist')!;
+    this.apply(m, s, kid);
+    return m.joints.get('head')!.bone.localToWorld(new THREE.Vector3(0, 0.25, 0)).add(new THREE.Vector3(0, -s.drop, 0));
+  }
+
+  private cache = new Map<string, ReturnType<Props['shape']> & { head: THREE.Vector3 }>();
   /** Slije stojící a ležící lidi z jedné buňky do jediné sítě. */
   merge(list: Placed[], far: boolean) {
-    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], starts: number[] = [], v = new THREE.Vector3(), nm = new THREE.Matrix3();
     for (const p of list) {
       const key = `${p.who}${far ? '_far' : ''}:${p.pose}:${p.kid}`;
       let s = this.cache.get(key);
-      if (!s) this.cache.set(key, (s = this.shape(p.who + (far ? '_far' : ''), POSES[p.pose], p.kid)));
+      if (!s) this.cache.set(key, (s = { ...this.shape(p.who + (far ? '_far' : ''), POSES[p.pose], p.kid), head: this.headTop(POSES[p.pose], p.kid) }));
+      p.head.copy(s.head).applyMatrix4(p.m);
+      starts.push(idx.length);
       const base = pos.length / 3, P = s.g.attributes.position!, N = s.g.attributes.normal!;
       nm.getNormalMatrix(p.m);
       for (let i = 0; i < P.count; i++) {
@@ -101,6 +139,7 @@ export class Props {
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
     g.computeBoundingSphere();
+    list.forEach((p, i) => { const start = starts[i]!; p.slices.push({ index: g.index!, start, saved: g.index!.array.slice(start, starts[i + 1] ?? idx.length) }); });
     return g;
   }
 
@@ -141,8 +180,36 @@ export class People {
   private cells: { near: THREE.Mesh; far: THREE.Mesh; x: number; z: number }[] = [];
   private strolls: { im: THREE.InstancedMesh; list: Stroll[]; pal: THREE.InstancedBufferAttribute[] }[] = [];
   private traffic!: Traffic;
+  private victims: Victim[] = [];
+  private reactions: Reaction[] = [];
+  private last = 0;
+  /** Koho právě ukazuje pohlednice; kolem něj zůstanou podrobné postavy, i když pták odletí. */
+  focus: Target | null = null;
 
   constructor(private props: Props, private r: Rng) {}
+
+  /** Nejbližší člověk (nebo auto, když nikdo není po ruce) kolem bodu, kam padá nadílka. */
+  target(x: number, z: number, r: number): Target | null {
+    let best: Target | null = null, bd = r;
+    for (const v of this.victims) { const d = Math.hypot(v.x - x, v.z - z); if (!v.busy && d < bd) { bd = d; best = v; } }
+    if (!best) { bd = r * 0.6; for (const c of this.traffic.roofs) { const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } }
+    return best;
+  }
+  /** Nestojí mezi dvěma body někdo další? */
+  clear(x0: number, z0: number, x1: number, z1: number, but: Target) {
+    return this.victims.every((v) => {
+      if (v === but || Math.hypot(v.x - x0, v.z - z0) > 6) return true;
+      const dx = x1 - x0, dz = z1 - z0, t = Math.max(0, Math.min(1, ((v.x - x0) * dx + (v.z - z0) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(v.x - x0 - dx * t, v.z - z0 - dz * t) > 0.6;
+    });
+  }
+  /** Zasažený na pár vteřin ožije: podívá se nahoru, zlobí se (děti se smějí) a otře se. */
+  react(v: Victim, bird: { x: number; y: number; z: number }) {
+    let a = this.reactions.find((q) => !q.active);
+    if (!a && this.reactions.length < 3) { a = new Reaction(this.props); this.reactions.push(a); this.group.add(a.group); }
+    if (!a) a = this.reactions.reduce((p, q) => (q.time > p.time ? q : p));
+    a.start(v, bird);
+  }
 
   private look(r: Rng) {
     const top = lin(r.pick(CLOTH)), bottom = lin(r.pick(CLOTH));
@@ -151,7 +218,7 @@ export class People {
   add(who: Who, pose: Pose, x: number, y: number, z: number, yaw: number, kid = false) {
     const s = SIZE[who] * (kid ? 0.64 : this.r.range(0.96, 1.05)), colors = this.look(this.r);
     if (who === 'bather') colors[2] = colors[1]!; // jednodílné plavky
-    this.placed.push({ who, pose, kid, colors, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s)) });
+    this.placed.push({ who, pose, kid, colors, slices: [], head: new THREE.Vector3(), m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(s, s, s)) });
   }
 
   /** Po rozmístění všech lokalit: postaví sítě, chodce a provoz. */
@@ -165,6 +232,17 @@ export class People {
       const [near, far] = [false, true].map((f) => { const m = new THREE.Mesh(this.props.merge(list, f), mat); m.castShadow = !f; m.receiveShadow = true; this.group.add(m); return m; }) as [THREE.Mesh, THREE.Mesh];
       const c = near.geometry.boundingSphere!.center;
       this.cells.push({ near, far, x: c.x, z: c.z });
+      for (const p of list) this.victims.push({
+        kind: 'person', x: p.head.x, y: p.head.y, z: p.head.z, who: p.who, kid: p.kid, colors: p.colors, busy: false, feet: p.m.elements[13]!, yaw: Math.atan2(p.m.elements[8]!, p.m.elements[0]!),
+        lower: p.pose === 'towel' || p.pose === 'sit' ? 'sit' : p.pose === 'lounge' ? 'lounge' : 'stand',
+        freeze: (on) => {
+          for (const s of p.slices) {
+            if (on) (s.index.array as Uint16Array).fill(0, s.start, s.start + s.saved.length); else (s.index.array as Uint16Array).set(s.saved, s.start);
+            s.index.needsUpdate = true;
+          }
+          return { base: POSES[p.pose], m: p.m };
+        },
+      });
     }
     const shore = (d: number) => (x: number) => inlandPoint(x, d), quay = (x: number) => ({ x, z: -5 });
     const { r } = this;
@@ -177,19 +255,26 @@ export class People {
         const beach = who === 'bather' || (who === 'girl' && i < 2), dock = !beach && i % 3 === 2, colors = this.look(r);
         if (who === 'bather') colors[2] = colors[1]!;
         const [a, b] = dock ? [228, 468] : [-325, 196];
-        list.push({ path: dock ? quay : shore(beach ? r.range(1.2, 3) : r.range(43.3, 44)), a, b, at: r.range(0, 2 * (b - a)), speed: r.range(0.95, 1.25), size: SIZE[who], colors });
+        const w: Stroll = { path: dock ? quay : shore(beach ? r.range(1.2, 3) : r.range(43.3, 44)), a, b, at: r.range(0, 2 * (b - a)), speed: r.range(0.95, 1.25), size: SIZE[who], colors, m: new THREE.Matrix4(), gait: 0, victim: null! };
+        w.victim = { kind: 'person', x: 1e6, y: 0, z: 1e6, who, kid: false, colors, lower: 'stand', busy: false, feet: 0, yaw: 0, freeze: () => ({ base: walk(w.gait * Math.PI * 2), m: w.m }) };
+        this.victims.push(w.victim);
+        list.push(w);
       }
       this.strolls.push({ im, list, pal });
       this.group.add(im);
     }
+    this.reactions.push(new Reaction(this.props)); // první hned, ať se jeho shader přeloží při načítání
+    this.group.add(this.reactions[0]!.group);
     this.traffic = new Traffic(this.props, parked, r);
     this.group.add(this.traffic.mesh);
   }
 
-  private m = new THREE.Matrix4();
-  update(t: number, cam: THREE.Vector3) {
+  update(t: number, cam: THREE.Vector3, bird: { x: number; y: number; z: number }) {
+    const dt = Math.min(Math.max(t - this.last, 0), 0.1);
+    this.last = t;
+    for (const a of this.reactions) a.update(dt, bird);
     for (const c of this.cells) {
-      const d = Math.hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.4;
+      const d = Math.min(Math.hypot(c.x - cam.x, c.z - cam.z), this.focus ? Math.hypot(c.x - this.focus.x, c.z - this.focus.z) : 1e9) - CELL * 0.4;
       c.near.visible = d < NEAR * 0.5;
       c.far.visible = !c.near.visible && d < FAR;
     }
@@ -197,15 +282,20 @@ export class People {
       const gait = im.geometry.attributes.gait as THREE.InstancedBufferAttribute;
       let i = 0; // jen chodci poblízku, zbytek se vůbec nekreslí
       for (const w of list) {
+        if (w.victim.busy) { w.at -= w.speed * dt; continue; } // stojí a zlobí se, pak půjde dál odtud
         // Tam a zpátky po téže trase
         const L = w.b - w.a, u = (w.at + t * w.speed) % (2 * L), dir = u < L ? 1 : -1, x = w.a + (u < L ? u : 2 * L - u);
-        const p = w.path(x);
+        const p = w.path(x), v = w.victim;
+        v.x = p.x; v.z = p.z;
         if (Math.hypot(p.x - cam.x, p.z - cam.z) > WALK_FAR) continue;
         const q = w.path(x + dir * 0.5);
-        place(this.m, p.x, Math.max(terrainHeight(p.x, p.z), -0.1), p.z, Math.atan2(p.x - q.x, p.z - q.z), 0, w.size);
-        im.setMatrixAt(i, this.m);
+        const y = Math.max(terrainHeight(p.x, p.z), -0.1);
+        v.feet = y; v.y = y + 1.7 * w.size;
+        w.gait = ((w.at + t * w.speed) / (STRIDE * w.size)) % 1;
+        place(w.m, p.x, y, p.z, Math.atan2(p.x - q.x, p.z - q.z), 0, w.size);
+        im.setMatrixAt(i, w.m);
         for (let k = 0; k < 4; k++) w.colors[k]!.toArray(pal[k]!.array, i * 3);
-        gait.setX(i, ((w.at + t * w.speed) / (STRIDE * w.size)) % 1);
+        gait.setX(i, w.gait);
         i++;
       }
       im.count = i;
@@ -216,8 +306,9 @@ export class People {
     this.traffic.update(t, cam);
   }
 }
-interface Stroll { path: (x: number) => { x: number; z: number }; a: number; b: number; at: number; speed: number; size: number; colors: THREE.Color[] }
+interface Stroll { path: (x: number) => { x: number; z: number }; a: number; b: number; at: number; speed: number; size: number; colors: THREE.Color[]; m: THREE.Matrix4; gait: number; victim: Victim }
 
+const ROOF = new THREE.Vector3(0, 1.5, 0.3);
 const E = new THREE.Euler(0, 0, 0, 'YXZ'), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3();
 const place = (m: THREE.Matrix4, x: number, y: number, z: number, yaw: number, pitch = 0, s = 1) => m.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, 0)), S.setScalar(s));
 
@@ -228,6 +319,8 @@ class Traffic {
   private count = 6;
   private paint: THREE.InstancedBufferAttribute;
   private colors: THREE.Color[];
+  /** Střechy aut: nejdřív jedoucí, za nimi zaparkovaná. */
+  readonly roofs: Target[] = [];
   constructor(props: Props, private parked: readonly THREE.Matrix4[], r: Rng) {
     const n = this.count + parked.length, paint = this.paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
     this.mesh = props.cars(n);
@@ -235,11 +328,14 @@ class Traffic {
     for (const a of ['cSkin', 'cTop', 'cBottom', 'cHair']) this.mesh.geometry.setAttribute(a, paint);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    for (let i = 0; i < n; i++) this.roofs.push({ kind: 'car', x: 1e6, y: 0, z: 1e6 });
+    parked.forEach((m, i) => this.roof(this.count + i, m));
     COAST_ROAD.pts.forEach(([x, z], i) => {
       this.x.push(x); this.z.push(z); this.y.push(surface(x, z));
       if (i) this.s.push(this.s[i - 1]! + Math.hypot(x - this.x[i - 1]!, z - this.z[i - 1]!));
     });
   }
+  private roof(i: number, m: THREE.Matrix4) { const p = P.copy(ROOF).applyMatrix4(m), r = this.roofs[i]!; r.x = p.x; r.y = p.y; r.z = p.z; }
   /** Bod na silnici `d` metrů od majáku. */
   private at(d: number) {
     let lo = 0, hi = this.s.length - 1;
@@ -266,6 +362,7 @@ class Traffic {
       const yaw = Math.atan2(x0 - x1, z0 - z1) + spin * Math.PI, rx = Math.cos(yaw), rz = -Math.sin(yaw);
       const slope = Math.atan2(y1 - y0, 2 * wheel) * Math.cos(spin * Math.PI);
       place(this.m, (x0 + x1) / 2 + rx * lane, (y0 + y1) / 2, (z0 + z1) / 2 + rz * lane, yaw, slope);
+      this.roof(i, this.m);
       put(this.m, i);
     }
     this.mesh.count = n;

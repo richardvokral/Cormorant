@@ -20,8 +20,9 @@ const HOW = [
   ['Na hladině', 'Klepnutím vzlétne, dvojím klepnutím se potopí.'],
   ['Vsedě', 'Táhni do stran a rozhlédneš se.'],
   ['Nedělej nic', 'Po chvíli letí sám na vyhlídkovou trasu.'],
+  ['Klepni dvěma prsty', 'To si nech na plnou pláž.'],
 ] as const;
-const KEYS = 'Na počítači: šipky nebo WASD, mezerník místo klepnutí, E místo dvojího klepnutí.';
+const KEYS = 'Na počítači: šipky nebo WASD, mezerník místo klepnutí, E místo dvojího klepnutí, pravé tlačítko nebo P místo dvou prstů.';
 
 export interface HudActions { mute(): boolean; time(): string; photo(): void }
 
@@ -36,12 +37,14 @@ export class Hud {
     </nav>
     <div class="toast" role="status"></div><div class="hint"></div>
     <div class="stick"><i></i></div>
+    <div class="peek"><div class="win"></div><p><b></b><span></span></p></div>
     <section class="book" hidden><div class="page"></div></section>
   </div>`);
   private q = (s: string) => this.root.querySelector(s) as HTMLElement;
   private toastTimer = 0;
   private hints: string[] = [];
   private hintTimer = 0;
+  private live = false;
 
   constructor(parent: HTMLElement, private journal: Journal, actions: HudActions) {
     parent.append(this.root);
@@ -87,6 +90,31 @@ export class Hud {
     n.classList.add('show');
     this.hintTimer = window.setTimeout(() => { n.classList.remove('show'); this.hintTimer = window.setTimeout(() => this.nextHint(), 5000); }, ms);
   }
+  /** Tajná nápověda; `false`, když se ještě ukazuje ta běžná. */
+  psst() {
+    if (this.hints.length || this.q('.hint').classList.contains('show')) return false;
+    this.hint(matchMedia('(pointer: coarse)').matches ? 'Psst… klepni dvěma prsty' : 'Psst… klikni pravým tlačítkem');
+    return true;
+  }
+
+  /** Pohlednice v rohu: rám kreslí HTML, obrázek do něj hra. `live` = false ukáže jen text. */
+  openPeek(live: boolean) {
+    const p = this.q('.peek');
+    p.classList.add('show');
+    p.classList.toggle('plain', !live);
+    p.classList.remove('said');
+    this.live = live;
+  }
+  sayPeek(text: string, note: string) {
+    const p = this.q('.peek');
+    p.querySelector('b')!.textContent = text;
+    p.querySelector('span')!.textContent = note;
+    p.classList.add('said');
+  }
+  closePeek() { this.q('.peek').classList.remove('show'); this.live = false; }
+  /** Kam na stránce patří obrázek, nebo null. */
+  peekRect() { return this.live ? this.q('.win').getBoundingClientRect() : null; }
+
   toast(title: string, note = '') {
     const t = this.q('.toast');
     t.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: note }));
@@ -110,7 +138,7 @@ export class Hud {
       const n = d.fish[s.id] ?? 0;
       return n ? `<li><i style="background:#${s.color.toString(16).padStart(6, '0')}"></i><b>${s.name}</b><span>${n}×</span></li>` : '<li class="no"><i></i><b>?</b><span></span></li>';
     }).join('');
-    this.q('.page').innerHTML = `<h2>Cestovní deník</h2><h3>Jak létat</h3><dl>${HOW.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="keys">${KEYS}</p><h3>Místa ${d.places.length}/${PLACES.length}</h3><ul>${places}</ul><h3>Ryby ${Object.keys(d.fish).length}/${SPECIES.length}</h3><ul class="fish">${fish}</ul>`;
+    this.q('.page').innerHTML = `<h2>Cestovní deník</h2><h3>Jak létat</h3><dl>${HOW.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="keys">${KEYS}</p><h3>Místa ${d.places.length}/${PLACES.length}</h3><ul>${places}</ul><h3>Ryby ${Object.keys(d.fish).length}/${SPECIES.length}</h3><ul class="fish">${fish}</ul>${d.gifts ? `<h3>Nadílka</h3><p class="keys">Štěstí shůry potkalo ${d.gifts === 1 ? 'jednoho člověka' : `${d.gifts} ${d.gifts < 5 ? 'lidi' : 'lidí'}`}.</p>` : ''}`;
     this.q('.book').hidden = false;
   }
 }

@@ -5,7 +5,7 @@ import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const server = await preview({ preview: { port: 4189 }, logLevel: 'error' });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 240, height: 420 } });
+const page = await browser.newPage({ viewport: { width: 240, height: 420 }, hasTouch: true });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -26,6 +26,19 @@ await m.move(120, 250); await m.down(); await m.move(180, 250, { steps: 4 }); aw
 results['tažení vpravo = náklon vpravo'] = (await st()).bank > 0.2;
 await m.up(); await wait(2500);
 results['puštění = srovnání'] = Math.abs((await st()).bank) < 0.1;
+// Nadílka: klepnutí dvěma prsty naráz a druhým prstem při zatáčení, pravé tlačítko
+const touch = await page.context().newCDPSession(page), finger = (type, ...at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+await page.evaluate(() => { window.gifts = 0; const r = game.droppings.release; game.droppings.release = function (b) { const ok = r.call(this, b); if (ok) gifts++; return ok; }; });
+const gifts = () => page.evaluate(() => { const n = gifts; window.gifts = 0; return n; });
+await Promise.all([finger('touchStart', [90, 250], [150, 250]), wait(60).then(() => finger('touchEnd'))]); await wait(700); // bez čekání na potvrzení, to tu trvá dlouho
+results['dva prsty = nadílka'] = (await gifts()) === 1 && (await st()).mode === 'flying';
+await finger('touchStart', [90, 250]); await finger('touchMove', [140, 250]); await wait(400); await finger('touchStart', [140, 250], [200, 200]); await wait(40);
+await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: 200, y: 200, id: 1 }] }); await wait(300); // zvedne jen druhý prst
+
+results['druhý prst při zatáčení = nadílka'] = (await gifts()) === 1 && (await st()).bank > 0.1;
+await finger('touchEnd'); await wait(500);
+await m.click(120, 250, { button: 'right' }); await wait(200);
+results['pravé tlačítko = nadílka'] = (await gifts()) === 1;
 await page.evaluate(() => game.debugSet({ x: 0, y: 6, z: 250, yaw: 1.57 })); await wait(800);
 await m.down(); await m.up(); await m.down(); await m.up();
 results['dvojklep výš nad mořem = potopení'] = await until('underwater');

@@ -40,10 +40,10 @@ Vite, TypeScript (strict), Three.js s `WebGLRenderer`. Bez Reactu, bez Nextu, be
 src/sim/       Čistá logika BEZ importu three: let, terén, vlny, kolize, autopilot, místa. Tady jsou testy.
 src/input/     Gesta → { x, y, brake } + tap / doubleTap / hold
 src/render/    Atmosféra, moře, obloha, materiály, terén, kamera, částice, kvalita
-src/entities/  Kormorán, lodě, rostliny, ryby, rackové
+src/entities/  Kormorán, lodě, lidé a auta, rostliny, ryby, rackové
 src/world/     Stavba lokalit: marina, pueblo, coast (pláž, zátoka, maják, ostrov, příroda)
 src/audio/     Syntetizovaný zvuk, žádné soubory
-src/ui/        HUD, deník, styly
+src/ui/        HUD, deník, úvodní obrazovka, styly
 src/game/      Game.ts – jediné místo, kde se vše propojuje
 ```
 
@@ -51,10 +51,13 @@ Pravidla:
 
 - `Joint` v `entities/joint.ts` otáčí kosti v osách těla (pták i lidé). U kormorána jsou pózy `fold` a `dry` z Blenderu, mávání a krk dělá kód.
 - `sim/` nesmí importovat `three` ani sahat na DOM.
-- `terrainHeight(x, z)` je jediný zdroj pravdy o tvaru světa. Čte ho fyzika, mesh i shader moře.
+- `terrainHeight(x, z)` je jediný zdroj pravdy o tvaru světa. Čte ho fyzika, mesh i shader moře. Skládá se z krajiny (`naturalHeight` v `sim/land.ts`) a zářezů a náspů silnice (`grade` v `sim/roads.ts`).
 - Cesty jsou čáry v `sim/roads.ts`. Kreslí je shader terénu z `render/roadMap.ts`, stavba světa se jim vyhýbá přes `roadDist()`.
 - Příboj je v `SURF_GLSL` (`render/ocean.ts`) a řídí se vzdáleností od břehu z `shoreField()` v `terrainMesh.ts`.
 - Lidé: `ctx.people.add(kdo, póza, …)`, pózy a chůze jsou úhly kloubů v `entities/people.ts`. Zaparkované auto: `ctx.park()`.
+- Lodě: tvary v `entities/boatModels.ts`, pohyb a barvy v `entities/boats.ts`.
+- Nadílka (easter egg): pád a zaměření v `sim/droppings.ts`, reakce člověka v `entities/reaction.ts`, kaňky v `render/splats.ts`, pohlednice v rohu v `render/peek.ts`, hlášky v `ui/phrases.ts`. Zůstává tajná: v návodu ani v uvítacích nápovědách ji neprozrazuj přímo.
+- Svět se staví po etapách v `Game.create()`, mezi nimi se překreslí ukazatel. Úvodní obrazovka je přímo v `index.html` (i se styly), aby byla vidět před stažením hry; nadpis v ní musí sedět s `.title` v `style.css`. Přidáš-li etapu, doplň i `STAGES` v `main.ts`.
 - Šum do shaderů ber z textury (`render/textures.ts`). Hash přes `fract()` se na mobilech liší a dělá ostré čáry.
 - `WAVES` v `sim/waves.ts` sdílí shader i lodě. Měň jen tam.
 - Ladění letu patří do `TUNING` v `sim/bird.ts`.

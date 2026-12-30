@@ -91,9 +91,34 @@ export class AmbientAudio {
     if (!c || c.state !== 'running') return;
     [523.25, 659.25, 783.99, 987.77].forEach((f, i) => this.tone(f, c.currentTime + i * 0.13, 1.6, 0.05));
   }
-  private tone(f: number, t: number, dur: number, vol: number) {
+  /** Nadílka: vypuštění, dopad, brblání zasaženého a klakson. */
+  plop() { if (this.running) this.tone(620, this.ctx!.currentTime, 0.16, 0.12, 170); }
+  splat() { this.burst(900, 0.16, 0.5, 0.03, 260); if (this.running) this.tone(210, this.ctx!.currentTime, 0.1, 0.1, 90); }
+  honk() {
+    if (!this.running) return;
+    const t = this.ctx!.currentTime + 0.25;
+    for (const d of [0, 0.24]) for (const f of [415, 523]) this.tone(f, t + d, 0.17, 0.035, f, 'square');
+  }
+  /** Nesrozumitelné povídání: pila přes dva formanty, slabika po slabice. */
+  grumble(pitch: number, happy: boolean) {
+    const c = this.ctx;
+    if (!c || !this.running) return;
+    const n = happy ? 5 : 4;
+    for (let i = 0; i < n; i++) {
+      const t = c.currentTime + 0.35 + i * (happy ? 0.15 : 0.2), len = happy ? 0.11 : 0.17, o = c.createOscillator(), g = c.createGain(), f = pitch * (happy ? 1 + (i % 2) * 0.25 : 1.25 - i * 0.08 + Math.random() * 0.1);
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (happy ? 1.2 : 0.82), t + len);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+      const vowel = [[620, 1150], [440, 1750], [700, 1250], [420, 850]][Math.floor(Math.random() * 4)]!;
+      for (const [k, q] of vowel.entries()) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = q; b.Q.value = 6 + k * 3; o.connect(b).connect(g); }
+      g.connect(this.low); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  private get running() { return this.ctx?.state === 'running'; }
+  private tone(f: number, t: number, dur: number, vol: number, end = f, type: OscillatorType = 'sine') {
     const c = this.ctx!, o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.value = f;
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (end !== f) o.frequency.exponentialRampToValueAtTime(end, t + dur * 0.8);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
     o.connect(g).connect(this.low); o.start(t); o.stop(t + dur + 0.05);
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AmbientAudio } from '../audio/ambient';
 import { Boats } from '../entities/boats';
 import type { Cormorant } from '../entities/cormorant';
-import type { Props } from '../entities/people';
+import type { Props, Victim } from '../entities/people';
 import { Fish, Gulls, fishGeo } from '../entities/wildlife';
 import { Gestures } from '../input/gestures';
 import { Atmosphere, TIMES, atmos } from '../render/atmosphere';
@@ -10,16 +10,20 @@ import { ChaseCamera } from '../render/chaseCamera';
 import { worldMaterial } from '../render/materials';
 import { Ocean } from '../render/ocean';
 import { Particles } from '../render/particles';
+import { Peek } from '../render/peek';
 import { Quality } from '../render/quality';
 import { createSky } from '../render/sky';
+import { Splats } from '../render/splats';
 import { buildTerrain } from '../render/terrainMesh';
 import { Autopilot } from '../sim/autopilot';
 import { Bird, type BirdEvent, type Steer } from '../sim/bird';
+import { Droppings, type Landing } from '../sim/droppings';
 import { clamp01, damp } from '../sim/math';
 import { PLACES, placeAt } from '../sim/places';
 import { terrainHeight } from '../sim/terrain';
 import { Hud } from '../ui/hud';
 import { Journal } from '../ui/journal';
+import { phrase } from '../ui/phrases';
 import { buildCoast } from '../world/coast';
 import { WorldContext } from '../world/context';
 import { START, buildMarina } from '../world/marina';
@@ -61,6 +65,11 @@ export class Game {
   private lastBeat = 0;
   private place = '';
   private caughtTime = 0;
+  private droppings: Droppings;
+  private splats = new Splats();
+  private peek: Peek;
+  private peekTime = 0;
+  private teaseTime = 0;
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 
   /** Postaví svět po etapách; `stage` mezi nimi nechá prohlížeč překreslit ukazatel načítání. */
@@ -104,7 +113,9 @@ export class Game {
     this.ocean = new Ocean(heightTex, size);
     this.beam = parts.beam;
     this.boats = parts.boats;
-    this.scene.add(this.sky, this.ctx.group, this.ctx.people.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root, this.marker);
+    this.droppings = new Droppings(this.ctx.colliders, (x, z, r) => this.ctx.people.target(x, z, r));
+    this.peek = new Peek(this.ctx.colliders, this.ctx.people);
+    this.scene.add(this.sky, this.ctx.group, this.ctx.people.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.splats.group, this.model.root, this.marker);
     this.marker.renderOrder = 9;
 
     this.caught = new THREE.Mesh(fishGeo(), worldMaterial({ params: { side: THREE.DoubleSide } }));
@@ -123,6 +134,7 @@ export class Game {
       tap: () => this.bird.tap(),
       doubleTap: () => this.act(),
       hold: () => this.bird.startLanding(),
+      twoFingers: () => { if (this.droppings.release(this.bird)) this.audio.plop(); },
     });
     this.audio.muted = this.journal.data.muted;
     this.hud = new Hud(el, this.journal, {
@@ -148,7 +160,7 @@ export class Game {
     this.renderer.setAnimationLoop((now: number) => {
       const raw = this.last ? (now - this.last) / 1000 : 1 / 60;
       this.last = now;
-      this.quality.sample(raw);
+      if (!this.peek.target) this.quality.sample(raw); // pár vteřin dvojího kreslení nemá trvale ubrat na ostrosti
       this.tick(Math.min(raw, 0.1));
       this.render();
     });
@@ -180,6 +192,7 @@ export class Game {
 
     this.hunt();
     this.effects(dt);
+    this.gifts(dt);
     this.discover();
     this.model.update(dt, b);
     this.camera.update(dt, b, b.resting ? this.gestures.steer.x : 0);
@@ -187,7 +200,7 @@ export class Game {
     atmos.uUnder.value = cam.position.y < 0 ? 1 : 0;
     this.atmosphere.update(dt, this.model.root.position);
     this.ctx.cull(cam.position);
-    this.ctx.people.update(this.time, cam.position);
+    this.ctx.people.update(this.time, cam.position, b.pos);
     this.terrainLod(cam.position);
     this.ocean.update(cam.position);
     this.ocean.uniforms.uBird.value.set(b.pos.x, Math.max(b.pos.y, 0), b.pos.z, b.pos.y > 0 ? 1 : 0);
@@ -212,7 +225,50 @@ export class Game {
     m.visible = mat.opacity > 0.02;
   }
 
-  render() { this.renderer.render(this.scene, this.camera.cam); }
+  render() {
+    this.renderer.render(this.scene, this.camera.cam);
+    const at = this.hud.peekRect();
+    if (at && this.peek.target) this.peek.render(this.renderer, this.scene, at, this.el.clientWidth || innerWidth, this.el.clientHeight || innerHeight);
+  }
+
+  /** Nadílka na hlavy lidí: pád, dopad a pohlednice s reakcí. */
+  private gifts(dt: number) {
+    const b = this.bird, { drops } = this.droppings;
+    this.droppings.update(dt, (l) => this.landed(l));
+    this.splats.update(dt, drops);
+    // Pohled na oběť se otevře těsně před dopadem
+    for (const d of drops) if (d.target?.kind === 'person' && d.target !== this.peek.target && this.droppings.left(d) < 0.7) this.look(d.target as Victim);
+    if (this.peek.target && (this.peekTime -= dt) < 0) { this.peek.close(); this.hud.closePeek(); }
+
+    // Jemné popíchnutí, když letí nízko nad lidmi a ještě to nezkusil
+    const j = this.journal.data;
+    if (j.gifts || j.psst >= 2 || b.mode !== 'flying' || b.pos.y > 28 || (this.teaseTime += dt) < 25) return;
+    if (this.droppings.aim(b)?.kind !== 'person' || !this.hud.psst()) return;
+    this.teaseTime = -60;
+    j.psst++;
+    this.journal.save();
+  }
+  private look(v: Victim) {
+    this.peek.show(v, this.bird.yaw);
+    this.peekTime = 6;
+    this.hud.openPeek(!this.quality.weak);
+  }
+  private landed(l: Landing) {
+    const { x, y, z } = l.at, P = this.particles;
+    if (l.on === 'water') { P.splash(x, z, 8, 1.4); return; }
+    for (let i = 0; i < 9; i++) P.emit(x, y + 0.05, z, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 1.3, (Math.random() - 0.5) * 2, 0.4, 0.035 + Math.random() * 0.04);
+    this.audio.splat();
+    if (l.on === 'ground') this.splats.add(x, y, z);
+    if (l.on !== 'target') return;
+    if (l.target.kind === 'car') { this.splats.add(x, y, z, l.target); this.audio.honk(); return; }
+    const v = l.target as Victim;
+    this.ctx.people.react(v, this.bird.pos);
+    if (this.peek.target !== v) this.look(v);
+    this.peekTime = 5.2;
+    this.hud.sayPeek(...phrase(v, this.journal.data.gifts === 0));
+    this.audio.grumble(v.kid ? 380 : v.who === 'swimmer' || v.who === 'tourist' ? 135 : 230, v.kid);
+    this.journal.gift();
+  }
 
   private onBird(e: BirdEvent) {
     const { pos } = this.bird;
@@ -299,6 +355,7 @@ export class Game {
   /** Jen pro ladění a snímky (viz scripts/shots.mjs). */
   debugSet(o: { x: number; y: number; z: number; yaw: number; time?: string; fly?: boolean }) {
     if (o.time) this.atmosphere.index = TIMES.findIndex((t) => t.id === o.time);
+    this.peekTime = 0;
     this.bird.perchAt(o, o.yaw);
     if (o.fly !== false) this.bird.tap();
     this.camera.snap(this.bird);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/sim/autopilot';
 import { Bird, TUNING } from '../src/sim/bird';
 import { Colliders } from '../src/sim/colliders';
+import { Droppings, type Landing, type Target } from '../src/sim/droppings';
 import { PLACES } from '../src/sim/places';
 import { COAST_PROFILE, COAST_ROAD, ROADS, STREETS, roadDist } from '../src/sim/roads';
 import { FARO, inlandPoint, terrainHeight } from '../src/sim/terrain';
@@ -151,6 +152,31 @@ describe('stavy', () => {
       for (const p of PLACES) if (Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < p.r) seen.add(p.id);
     }
     expect(seen.size).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('nadílka', () => {
+  const drop = (b: Bird, world: Colliders, targets: Target[], move?: (dt: number) => void) => {
+    const hits: Landing[] = [], d = new Droppings(world, (x, z, r) => targets.find((t) => Math.hypot(t.x - x, t.z - z) < r) ?? null);
+    const ok = d.release(b);
+    for (let i = 0; i < 300 && d.drops.length; i++) { move?.(DT); d.update(DT, (l) => hits.push(l)); }
+    return { ok, hits };
+  };
+  it('sama se dotáhne na člověka poblízku, i když jde', () => {
+    const p = inlandPoint(0, 25), { b, world } = flying(p.x, 12, p.z);
+    run(b, 0.5);
+    const t: Target = { kind: 'person', x: b.pos.x - 9, y: 3, z: b.pos.z + 3 }, { hits } = drop(b, world, [t], (dt) => { t.z += dt; });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ on: 'target', target: t });
+    expect(Math.hypot(hits[0]!.at.x - t.x, hits[0]!.at.z - t.z)).toBeLessThan(0.1);
+  });
+  it('bez cíle dopadne na zem nebo do vody', () => {
+    const p = inlandPoint(0, 25), land = flying(p.x, 14, p.z), sea = flying(0, 10, 300);
+    expect(drop(land.b, land.world, []).hits.map((h) => h.on)).toEqual(['ground']);
+    expect(drop(sea.b, sea.world, []).hits.map((h) => h.on)).toEqual(['water']);
+  });
+  it('při lovu ani na hladině nejde', () => {
+    for (const mode of ['diving', 'underwater', 'floating'] as const) { const { b, world } = flying(); b.mode = mode; expect(drop(b, world, []).ok).toBe(false); }
   });
 });
 

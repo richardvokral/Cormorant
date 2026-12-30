@@ -1,9 +1,9 @@
 const KEY = 'cormorant.journal.v1';
-interface Data { places: string[]; fish: Record<string, number>; muted: boolean; time: number }
+interface Data { places: string[]; fish: Record<string, number>; muted: boolean; time: number; /** Kolik lidí dostalo nadílku a kolikrát už hra napověděla, že to jde. */ gifts: number; psst: number }
 
 /** Cestovní deník – ukládá se jen lokálně v prohlížeči. */
 export class Journal {
-  data: Data = { places: [], fish: {}, muted: false, time: 0 };
+  data: Data = { places: [], fish: {}, muted: false, time: 0, gifts: 0, psst: 0 };
   constructor() {
     try {
       const d = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Data> | null;
@@ -18,6 +18,7 @@ export class Journal {
     this.save();
     return true;
   }
+  gift() { this.data.gifts++; this.save(); }
   catch(id: string) {
     const n = (this.data.fish[id] = (this.data.fish[id] ?? 0) + 1);
     this.save();

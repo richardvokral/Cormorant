@@ -42,6 +42,9 @@ export const SHOTS = {
   heroDive: { v: L, x: 0, y: 12, z: 250, yaw: 1.57, sec: 0.6, act: 'dive', cam: [3, 1.2, 0.8] },
   heroSwim: { v: L, x: 60, y: 0, z: 90, yaw: 0.6, sec: 2, float: true, cam: [2.6, 1.0, 0.8] },
   colony: { v: L, x: 262, y: 5, z: 196, yaw: 0.9, sec: 0.7 },
+  // Nadílka: chvíli po dopadu, s pohlednicí v rohu
+  gift: { v: P, act: 'gift', sec: 1.6 },
+  giftL: { v: L, act: 'gift', kid: true, sec: 1.6 },
   // Příboj, promenáda a silnice
   surf: { v: L, x: -40, y: 5, z: -40, yaw: 1.35, sec: 3 },
   surfP: { v: P, x: 60, y: 4, z: -58, yaw: 1.5, sec: 2.5 },
@@ -71,12 +74,20 @@ for (const [name, s] of Object.entries(SHOTS)) {
     const g = window.game;
     dispatchEvent(new Event('resize'));
     g.renderer.setPixelRatio(1);
-    if (!s.start) g.debugSet({ time: 'zlata', ...s });
+    if (!s.start && s.act !== 'gift') g.debugSet({ time: 'zlata', ...s });
     const step = (n) => { for (let i = 0; i < n; i++) g.tick(1 / 60); };
     const real = g.gestures.update;
     if (s.steer) g.gestures.update = () => { g.gestures.steer.x = s.steer[0]; g.gestures.steer.y = s.steer[1]; };
     if (s.float) { g.bird.mode = 'floating'; g.bird.modeTime = 0; }
     if (s.act === 'dive') { step(60); g.act(); }
+    if (s.act === 'gift') {
+      step(1);
+      const v = g.ctx.people.victims.find((v) => v.kid === !!s.kid && v.lower === 'stand' && v.x < 500);
+      g.debugSet({ x: v.x + 26, y: v.y + 9, z: v.z, yaw: Math.PI / 2, time: 'zlata' });
+      for (let i = 0; i < 200 && g.droppings.aim(g.bird) !== v; i++) step(1);
+      g.droppings.release(g.bird);
+      while (g.droppings.drops.length) step(1);
+    }
     if (s.act === 'land') { step(30); g.act(); }
     if (s.act === 'boat' || s.act === 'aim') {
       // Namíří na nejbližší jedoucí plachetnici; polohu dostane až prvním krokem
@@ -94,9 +105,12 @@ for (const [name, s] of Object.entries(SHOTS)) {
       c.up.set(0, 1, 0);
       c.lookAt(p.x, p.y + rest, p.z);
     }
+    // Součet za celý snímek, tedy i s pohledem v pohlednici
+    g.renderer.info.autoReset = false;
+    g.renderer.info.reset();
     g.render();
   }, s);
-  if (!s.start) await page.addStyleTag({ content: '.title,.toast,.hint{display:none}' });
+  if (!s.start) await page.addStyleTag({ content: '.title,.toast,.hint{display:none}.peek,.peek *{transition:none!important}' });
   await page.screenshot({ path: `.shots/${name}.png` });
   const info = await page.evaluate(() => { const g = window.game, r = g.renderer.info.render; return `${g.bird.mode} y=${g.bird.pos.y.toFixed(1)} v=${g.bird.speed.toFixed(1)} calls=${r.calls} tris=${(r.triangles / 1000).toFixed(0)}k`; });
   console.log(name, info);
