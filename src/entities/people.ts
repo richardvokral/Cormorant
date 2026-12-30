@@ -47,8 +47,8 @@ interface Placed { who: Who; pose: Pose; m: THREE.Matrix4; colors: THREE.Color[]
 export class Props {
   private models = new Map<string, Model>();
   private car!: THREE.Mesh;
-  static async load() {
-    const { scene } = await new GLTFLoader().loadAsync(propsUrl);
+  static async load(progress?: (e: ProgressEvent) => void) {
+    const { scene } = await new GLTFLoader().loadAsync(propsUrl, progress);
     return new Props(scene);
   }
   private constructor(private scene: THREE.Object3D) {

@@ -63,7 +63,7 @@ const page = await browser.newPage({ viewport: P });
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(m.type(), m.text().slice(0, 1500)));
 page.on('pageerror', (e) => console.log('PAGEERROR', e.stack));
 await page.goto(`http://localhost:${PORT}/#debug`);
-await page.waitForFunction(() => window.game, null, { timeout: 90000 });
+await page.waitForFunction(() => window.game && !document.getElementById('loader'), null, { timeout: 90000 });
 for (const [name, s] of Object.entries(SHOTS)) {
   if (filter.length && !filter.includes(name)) continue;
   await page.setViewportSize(s.v);

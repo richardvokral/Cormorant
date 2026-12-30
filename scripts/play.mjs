@@ -18,6 +18,7 @@ const until = async (mode, ms = 20000) => { await page.waitForFunction((m) => ga
 const m = page.mouse;
 const results = {};
 await wait(500);
+results['načítání zmizí'] = await page.waitForSelector('#loader', { state: 'detached', timeout: 8000 }).then(() => true, () => false);
 await m.click(120, 250);
 results['klepnutí = vzlet'] = await until('flying');
 await wait(1500);

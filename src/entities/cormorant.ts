@@ -39,8 +39,8 @@ export class Cormorant {
   private p = new THREE.Quaternion();
   private v = new THREE.Vector3();
 
-  static async load() {
-    const gltf = await new GLTFLoader().loadAsync(modelUrl);
+  static async load(progress?: (e: ProgressEvent) => void) {
+    const gltf = await new GLTFLoader().loadAsync(modelUrl, progress);
     return new Cormorant(gltf.scene, gltf.animations);
   }
 

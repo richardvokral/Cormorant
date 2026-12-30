@@ -28,9 +28,12 @@ import { buildPueblo } from '../world/pueblo';
 const STEP = 1 / 120;
 const IDLE_AUTOPILOT = 25;
 
+/** Hotové části světa, které `Game.create` postavil po etapách. */
+interface Parts { ctx: WorldContext; renderer: THREE.WebGLRenderer; scene: THREE.Scene; atmosphere: Atmosphere; terrain: ReturnType<typeof buildTerrain>; beam: Game['beam']; boats: Boats }
+
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
-  readonly scene = new THREE.Scene();
+  readonly scene: THREE.Scene;
   readonly bird: Bird;
   readonly camera: ChaseCamera;
   readonly atmosphere: Atmosphere;
@@ -60,25 +63,47 @@ export class Game {
   private caughtTime = 0;
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 
-  constructor(private el: HTMLElement, private model: Cormorant, props: Props) {
-    this.ctx = new WorldContext(model, props);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    const R = this.renderer;
-    R.toneMapping = THREE.NeutralToneMapping;
-    R.shadowMap.enabled = true;
-    R.shadowMap.type = THREE.PCFShadowMap;
-    el.append(R.domElement);
+  /** Postaví svět po etapách; `stage` mezi nimi nechá prohlížeč překreslit ukazatel načítání. */
+  static async create(el: HTMLElement, model: Cormorant, props: Props, stage: (text: string) => Promise<void>) {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new THREE.Scene();
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    const atmosphere = new Atmosphere(scene, renderer), ctx = new WorldContext(model, props);
+    await stage('Vlny omílají pobřeží');
+    const terrain = buildTerrain(scene);
+    await stage('Lodě kotví v přístavu');
+    const berths = buildMarina(ctx);
+    await stage('Městečko otevírá okenice');
+    buildPueblo(ctx);
+    await stage('Rostou palmy a borovice');
+    const { beam } = buildCoast(ctx);
+    await stage('Lidé se scházejí na pláži');
+    ctx.people.finish(ctx.parked);
+    const game = new Game(el, model, { ctx, renderer, scene, atmosphere, terrain, beam, boats: new Boats(ctx.colliders, berths) });
+    await stage('Vychází slunce');
+    await game.warmUp();
+    return game;
+  }
+  /** Přeloží shadery předem, aby první vteřiny letu necukaly. */
+  private async warmUp() {
+    this.tick(1 / 60);
+    await Promise.race([this.renderer.compileAsync(this.scene, this.camera.cam), new Promise((ok) => setTimeout(ok, 8000))]);
+    this.render();
+  }
 
-    this.atmosphere = new Atmosphere(this.scene, R);
+  private constructor(private el: HTMLElement, private model: Cormorant, parts: Parts) {
+    this.ctx = parts.ctx;
+    this.scene = parts.scene;
+    const R = (this.renderer = parts.renderer);
+    el.append(R.domElement);
+    this.atmosphere = parts.atmosphere;
     this.atmosphere.sun.castShadow = true;
-    const { heightTex, size, update } = buildTerrain(this.scene);
+    const { heightTex, size, update } = parts.terrain;
     this.terrainLod = update;
     this.ocean = new Ocean(heightTex, size);
-    const berths = buildMarina(this.ctx);
-    buildPueblo(this.ctx);
-    this.beam = buildCoast(this.ctx).beam;
-    this.ctx.people.finish(this.ctx.parked);
-    this.boats = new Boats(this.ctx.colliders, berths);
+    this.beam = parts.beam;
+    this.boats = parts.boats;
     this.scene.add(this.sky, this.ctx.group, this.ctx.people.group, this.ocean.mesh, this.boats.group, this.fish.mesh, this.gulls.group, this.particles.points, this.model.root, this.marker);
     this.marker.renderOrder = 9;
 
@@ -254,7 +279,7 @@ export class Game {
   }
 
   private async photo() {
-    this.render(); // buffer je platný jen hned po vykreslení
+    this.renderer.render(this.scene, this.camera.cam); // buffer je platný jen hned po vykreslení
     const blob = await new Promise<Blob | null>((ok) => this.renderer.domElement.toBlob(ok, 'image/jpeg', 0.93));
     this.hud.flash();
     if (!blob) return;

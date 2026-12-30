@@ -11,9 +11,39 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <!-- Styl úvodní obrazovky je tady, aby byla vidět hned s HTML. Nadpis sedí na stejném místě jako .title ve hře. -->
+    <style>
+      body { margin: 0; background: #7fb0cc; }
+      #loader { position: fixed; inset: 0; z-index: 9; overflow: hidden; color: #fff; font-family: ui-rounded, "Avenir Next", "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 18px rgb(10 40 70 / .45); background: linear-gradient(#4a8dc0, #8fbdd4 38%, #f3dcb4 61.8%, #2c8a9c 62%, #1c6d84 74%, #123f5c); transition: opacity 1.1s; }
+      #loader.done { opacity: 0; pointer-events: none; }
+      #loader header { position: absolute; top: calc(env(safe-area-inset-top) + 13vh); left: 16px; right: 16px; text-align: center; }
+      #loader h1 { margin: 0; font: 500 clamp(44px, 12.5vw, 88px)/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.015em; }
+      #loader header p { margin: 8px 0 0; font-size: clamp(14px, 3.8vw, 18px); }
+      #loader svg { position: absolute; left: 50%; top: 46%; width: min(46vw, 250px); margin-left: max(-23vw, -125px); fill: #1d3440; animation: glide 6s ease-in-out infinite; }
+      #loader footer { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 7vh); padding: 0 24px; text-align: center; }
+      #loader footer p { max-width: 21em; margin: 0 auto; font-size: 17px; line-height: 1.45; }
+      #loader .bar { width: min(260px, 70vw); height: 4px; margin: 24px auto 0; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / .28); }
+      #loader .bar i { display: block; height: 100%; border-radius: 2px; background: #fff; transform: scaleX(.14); transform-origin: left; transition: transform .35s ease-out; animation: first 5s ease-out; }
+      #loader .stage { min-height: 1.45em; margin-top: 10px; font-size: 14px; }
+      @keyframes first { from { transform: scaleX(.02); } }
+      @keyframes glide { 50% { transform: translateY(-9px) rotate(-1.5deg); } }
+      @media (orientation: landscape) { #loader header { text-align: left; left: calc(env(safe-area-inset-left) + 6vw); top: 14vh; } }
+      @media (orientation: landscape) and (max-height: 480px) { #loader header { top: 12vh; } #loader svg { left: 68%; top: 20%; } #loader footer { bottom: 5vh; } #loader .bar { margin-top: 14px; } }
+      @media (prefers-reduced-motion: reduce) { #loader svg { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="loader" role="status">
+      <header><h1>Cormorant</h1><p>Mediterranean Escape</p></header>
+      <svg viewBox="0 0 240 90" aria-hidden="true"><path d="M8 27c22-9 44-10 63-3 15 5 27 12 38 16 5-3 12-4 19-3l14 2c5-3 8-8 14-10 4-2 9-1 12 1l17 3-17 3c-4 4-8 9-14 13-5 4-10 6-16 7 21 4 45 11 68 25-27-6-52-8-75-10-13 0-25 0-36-2l-31 8 14-13-12-3 17-3c2-3 5-5 8-7-14-6-28-12-43-16-14-4-27-6-40-8z"/></svg>
+      <footer>
+        <p>Jsi kormorán nad španělským pobřežím. Leť, kam chceš, nikam nespěcháš.</p>
+        <div class="bar"><i></i></div>
+        <p class="stage">Otevírá se obzor</p>
+        <noscript><p>Hra potřebuje zapnutý JavaScript.</p></noscript>
+      </footer>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
