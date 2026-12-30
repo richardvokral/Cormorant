@@ -79,7 +79,8 @@ for (const [name, s] of Object.entries(SHOTS)) {
     if (s.act === 'dive') { step(60); g.act(); }
     if (s.act === 'land') { step(30); g.act(); }
     if (s.act === 'boat' || s.act === 'aim') {
-      // Namíří na nejbližší jedoucí plachetnici
+      // Namíří na nejbližší jedoucí plachetnici; polohu dostane až prvním krokem
+      step(1);
       const d = (p) => Math.hypot(p.x + 250, p.z - 420), deck = g.ctx.colliders.perches.filter((p) => p.heading !== undefined && p.y < 3 && d(p) > 140 && d(p) < 160).sort((a, b) => Math.abs(d(a) - 150) - Math.abs(d(b) - 150))[0];
       g.debugSet({ x: deck.x + 36, y: 5, z: deck.z, yaw: Math.PI / 2 });
       step(32);

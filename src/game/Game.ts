@@ -143,7 +143,7 @@ export class Game {
 
     // Lodě před ptákem: kdo na nich sedí, veze se bez zpoždění
     this.time += dt;
-    this.boats.update(this.time);
+    this.boats.update(this.time, this.camera.cam.position);
     this.acc += dt;
     while (this.acc >= STEP) {
       if (b.mode === 'underwater' && this.prey) b.lure = this.prey.done ? null : this.prey.school;

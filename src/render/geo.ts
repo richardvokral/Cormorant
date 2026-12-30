@@ -10,6 +10,9 @@ export class Geo {
   private col: number[] = [];
   private sw: number[] = [];
   private uv: number[] = [];
+  private rg: number[] = [];
+  /** Oblast pro barvu podle instance (`palette` ve `worldMaterial`): 0–4 měnitelné, 5 = pevná barva z vrcholů. */
+  region = 5;
   /** Vnucené normály (listové karty se stínují jako koule, ne jako papír). */
   private nor = new Map<number, THREE.Vector3>();
   private m = new THREE.Matrix4();
@@ -33,6 +36,7 @@ export class Geo {
       this.col.push(_c.r, _c.g, _c.b);
       this.sw.push(i === 2 ? swayC : sway);
       this.uv.push(0.03, 0.03);
+      this.rg.push(this.region);
     });
     return this;
   }
@@ -47,7 +51,16 @@ export class Geo {
       this.col.push(_c.r, _c.g, _c.b);
       this.sw.push(i === 0 ? s0 : s1);
       this.uv.push(0.03, 0.03);
+      this.rg.push(this.region);
     });
+    return this;
+  }
+  /** Potáhne síť bodů po řádcích. `color(i, j)` = barva pole, null = díra. */
+  skin(rows: readonly (readonly P[])[], color: number | ((i: number, j: number) => number | null)) {
+    for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < rows[i]!.length; j++) {
+      const c = typeof color === 'number' ? color : color(i, j), a = rows[i]!, b = rows[i + 1]!;
+      if (c !== null) this.quad(a[j]!, a[j + 1]!, b[j + 1]!, b[j]!, c);
+    }
     return this;
   }
   /** Kvádr se středem v (x,z) a spodkem v y. */
@@ -160,6 +173,7 @@ export class Geo {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sw, 1));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.rg.some((r) => r < 5)) g.setAttribute('region', new THREE.Float32BufferAttribute(this.rg, 1));
     g.computeVertexNormals(); // neindexované = ploché stínování
     const n = g.getAttribute('normal') as THREE.BufferAttribute;
     if (crease) {
