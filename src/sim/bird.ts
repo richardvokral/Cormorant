@@ -116,20 +116,21 @@ export class Bird {
   /**
    * Dvojklik: jedna akce podle situace. Míří-li pták na loď, kůl nebo skálu, dosedne tam. Nad vodou
    * rozhoduje výška (nízko = na hladinu, výš = lov), nad pevninou přistane na zem.
+   * Vrací, co udělal, nebo proč se nepotopil, i když to hráč chtěl (`shallow`, `high`).
    */
-  act(): 'dive' | 'land' | null {
-    if (this.mode === 'floating') return this.dive() ? 'dive' : null;
-    if (this.mode !== 'flying') return null;
+  act(): 'dive' | 'land' | 'shallow' | 'high' | null {
+    if (this.mode !== 'flying' && this.mode !== 'floating') return null;
+    const block = this.diveBlock(), why = block === 'land' ? null : block;
     // První klepnutí dvojkliku ho právě zvedlo: z hladiny se potápí, z bidýlka prostě letí
-    if (this.airTime < 0.45) {
-      if (this.tookOffFrom === 'floating') return this.dive() ? 'dive' : null;
-      return null;
+    if (this.mode === 'floating' || this.airTime < 0.45) {
+      if (this.mode !== 'floating' && this.tookOffFrom !== 'floating') return null;
+      return this.dive() ? 'dive' : why;
     }
     this.burst = 0;
-    const height = Math.min(this.pos.y, this.tapHeight);
-    if (!this.aim() && height > TUNING.diveHeight && this.dive()) return 'dive';
+    const height = Math.min(this.pos.y, this.tapHeight), hunt = !this.aim() && height > TUNING.diveHeight;
+    if (hunt && this.dive()) return 'dive';
     this.startLanding();
-    return 'land';
+    return (hunt && why) || 'land';
   }
 
   /** Místo k přistání, na které pták právě míří. */
@@ -148,12 +149,17 @@ export class Bird {
     return best;
   }
 
-  /** Vrací false, když tu potopení nejde (pevnina, mělčina, moc vysoko). */
+  /** Proč se tu nejde potopit: pevnina, mělčina, nebo moc velká výška. `null` = jde to. */
+  diveBlock(): 'land' | 'shallow' | 'high' | null {
+    const f = this.forward, reach = 4 + Math.min(this.pos.y, 60) * 0.7;
+    const depth = (d: number) => -this.world.solid(this.pos.x + f.x * d, this.pos.z + f.z * d), here = depth(reach);
+    if (here < 0.25) return 'land';
+    if (here < TUNING.minDiveDepth || depth(reach + 8) < TUNING.minDiveDepth) return 'shallow';
+    return this.pos.y > 60 ? 'high' : null;
+  }
+  /** Vrací false, když tu potopení nejde. */
   dive() {
-    if (this.mode !== 'flying' && this.mode !== 'floating') return false;
-    const f = this.forward, reach = 4 + this.pos.y * 0.7;
-    const depth = (d: number) => -this.world.solid(this.pos.x + f.x * d, this.pos.z + f.z * d);
-    if (this.pos.y > 60 || depth(reach) < TUNING.minDiveDepth || depth(reach + 8) < TUNING.minDiveDepth) return false;
+    if ((this.mode !== 'flying' && this.mode !== 'floating') || this.diveBlock()) return false;
     if (this.mode === 'floating') this.speed = 6;
     this.burst = 0;
     this.set('diving');

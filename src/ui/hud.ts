@@ -15,7 +15,7 @@ const HOW = [
   ['Klepni', 'Vzlétne, nebo za letu silněji zabere křídly.'],
   ['Dvakrát klepni nad pevninou', 'Přistane a začne si sušit křídla.'],
   ['Dvakrát klepni nízko nad vodou', 'Dosedne na hladinu a odpočívá.'],
-  ['Dvakrát klepni výš nad vodou', 'Složí křídla a střemhlav se vrhne pro rybu.'],
+  ['Dvakrát klepni výš nad vodou', 'Složí křídla a střemhlav se vrhne pro rybu. Potřebuje k tomu hloubku: v tyrkysové mělčině u břehu jen dosedne, loví tam, kde voda tmavne.'],
   ['Bílý kroužek', 'Míříš na loď, kůl, střechu nebo skálu. Dvakrát klepni a dosedne přesně tam. Na plachetnici se svezeš.'],
   ['Na hladině', 'Klepnutím vzlétne, dvojím klepnutím se potopí.'],
   ['Vsedě', 'Táhni do stran a rozhlédneš se.'],
@@ -64,7 +64,9 @@ export class Hud {
     addEventListener('keydown', (e) => { if (e.key === 'Escape') this.q('.book').hidden = true; });
   }
 
+  /** První vzlet: zmizí nadpis a postupně se ukáže nápověda. Další vzlety ji už neopakují. */
   started() {
+    if (this.root.classList.contains('flying')) return;
     this.root.classList.add('flying');
     const touch = matchMedia('(pointer: coarse)').matches;
     this.hints = touch
@@ -74,13 +76,17 @@ export class Hud {
     this.hintTimer = window.setTimeout(() => this.nextHint(), 1500);
   }
   private nextHint() {
-    const h = this.hints.shift(), n = this.q('.hint');
-    if (!h) return;
-    n.textContent = h;
-    n.classList.add('show');
-    this.hintTimer = window.setTimeout(() => { n.classList.remove('show'); this.hintTimer = window.setTimeout(() => this.nextHint(), 5000); }, 4200);
+    const h = this.hints.shift();
+    if (h) this.hint(h, 4200);
   }
-
+  /** Věta dole na obrazovce. Přeruší právě ukazovanou, zbytek nápovědy pokračuje až po ní. */
+  hint(text: string, ms = 6000) {
+    const n = this.q('.hint');
+    clearTimeout(this.hintTimer);
+    n.textContent = text;
+    n.classList.add('show');
+    this.hintTimer = window.setTimeout(() => { n.classList.remove('show'); this.hintTimer = window.setTimeout(() => this.nextHint(), 5000); }, ms);
+  }
   toast(title: string, note = '') {
     const t = this.q('.toast');
     t.replaceChildren(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: note }));

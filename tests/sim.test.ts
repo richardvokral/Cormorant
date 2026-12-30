@@ -83,6 +83,17 @@ describe('stavy', () => {
   it('nad pevninou se nepotápí', () => {
     expect(flying(0, 40, -400).b.dive()).toBe(false);
   });
+  it('když lovit nejde, řekne proč', () => {
+    const at = (y: number, z: number) => { const { b } = flying(0, y, z); run(b, 0.8); return b; };
+    const shore = inlandPoint(0, 0).z, shallow = at(8, shore + 22);
+    expect(shallow.act()).toBe('shallow');
+    expect(shallow.mode).toBe('landing');
+    expect(at(90, 300).act()).toBe('high');
+    expect(at(8, 300).act()).toBe('dive');
+    const rest = at(8, shore + 22);
+    rest.mode = 'floating';
+    expect(rest.act()).toBe('shallow');
+  });
   it('dosedne na vodu a na nabídnuté místo', () => {
     const a = flying(0, 6).b;
     run(a, 2); a.startLanding(); run(a, 12);

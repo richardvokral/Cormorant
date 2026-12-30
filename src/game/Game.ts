@@ -225,8 +225,10 @@ export class Game {
 
   /** Dvojklik: přistání, nebo lov – rozhoduje pták podle výšky a toho, kam míří. */
   private act() {
-    const b = this.bird;
-    if (b.act() !== 'dive') return;
+    const b = this.bird, did = b.act();
+    if (did === 'shallow') this.hud.hint(b.mode === 'landing' ? 'Na potápění je tu mělko, jen dosedne. Ryby loví dál od břehu, kde voda tmavne.' : 'Tady je mělko. Potopí se dál od břehu, kde voda tmavne.');
+    if (did === 'high') this.hud.hint('Na střemhlavý lov je moc vysoko. Klesni a zkus to znovu.');
+    if (did !== 'dive') return;
     const f = b.forward, k = 4 + b.pos.y * 0.7 + 9;
     this.prey = { school: this.fish.summon(b.pos.x + f.x * k, b.pos.z + f.z * k), done: false };
   }

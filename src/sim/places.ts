@@ -8,7 +8,7 @@ export const PLACES: readonly Place[] = [
   { id: 'faro', name: 'Faro', note: 'Bílý maják na útesu', x: -806, z: 345, r: 105, fish: 'dorada' },
   { id: 'pinar', name: 'Pinar', note: 'Vůně borovic a cikády', x: -440, z: 45, r: 70, fish: 'salpa' },
   { id: 'isla', name: 'Isla', note: 'Nikdo tu není. Jen rackové.', x: 150, z: 640, r: 130, fish: 'obispo' },
-  { id: 'laguna', name: 'Laguna', note: 'Mělčina plná ryb', x: 830, z: 30, r: 130, fish: 'lubina' },
+  { id: 'laguna', name: 'Laguna', note: 'Teplá mělčina, ryby jsou dál od břehu', x: 830, z: 30, r: 130, fish: 'lubina' },
 ];
 
 export interface Species { id: string; name: string; color: number; belly: number; size: number }
