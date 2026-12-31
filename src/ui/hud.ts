@@ -28,7 +28,7 @@ export interface HudActions { mute(): boolean; time(): string; photo(): void }
 
 export class Hud {
   private root = el(`<div class="hud">
-    <div class="title"><h1>Cormorant</h1><p>Mediterranean Escape</p><p class="start">Dotkni se a leť</p></div>
+    <div class="title"><h1>Cormorant</h1><p>Mediterranean Escape</p><p class="pf"><b>PF 2027</b>Ríša &amp; Míša</p><p class="start">Dotkni se a leť</p></div>
     <nav>
       <button data-a="sound" aria-label="Zvuk" title="Zvuk"><svg viewBox="0 0 24 24">${ICON.sound}</svg></button>
       <button data-a="sun" aria-label="Denní doba" title="Denní doba"><svg viewBox="0 0 24 24">${ICON.sun}</svg></button>

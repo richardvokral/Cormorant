@@ -19,6 +19,8 @@
       #loader header { position: absolute; top: calc(env(safe-area-inset-top) + 13vh); left: 16px; right: 16px; text-align: center; }
       #loader h1 { margin: 0; font: 500 clamp(44px, 12.5vw, 88px)/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.015em; }
       #loader header p { margin: 8px 0 0; font-size: clamp(14px, 3.8vw, 18px); }
+      #loader .pf { margin-top: 24px; font: 500 clamp(20px, 5.6vw, 27px)/1.25 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-shadow: 0 1px 3px rgb(10 40 70 / .6), 0 1px 14px rgb(10 40 70 / .6); }
+      #loader .pf b { display: block; font-size: 1.35em; font-weight: 500; }
       #loader svg { position: absolute; left: 50%; top: 46%; width: min(46vw, 250px); height: auto; margin-left: max(-23vw, -125px); fill: #1d3440; stroke: none; filter: none; animation: glide 6s ease-in-out infinite; }
       #loader footer { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 7vh); padding: 0 24px; text-align: center; }
       #loader footer p { max-width: 21em; margin: 0 auto; font-size: 17px; line-height: 1.45; }
@@ -28,14 +30,14 @@
       @keyframes first { from { transform: scaleX(.02); } }
       @keyframes glide { 50% { transform: translateY(-9px) rotate(-1.5deg); } }
       @media (orientation: landscape) { #loader header { text-align: left; left: calc(env(safe-area-inset-left) + 6vw); top: 14vh; } }
-      @media (orientation: landscape) and (max-height: 480px) { #loader header { top: 12vh; } #loader svg { left: 68%; top: 20%; } #loader footer { bottom: 5vh; } #loader .bar { margin-top: 14px; } }
+      @media (orientation: landscape) and (max-height: 480px) { #loader header { top: 10vh; } #loader h1 { font-size: 64px; } #loader .pf { margin-top: 12px; font-size: 21px; } #loader svg { left: 68%; top: 20%; } #loader footer { bottom: 5vh; } #loader .bar { margin-top: 14px; } }
       @media (prefers-reduced-motion: reduce) { #loader svg { animation: none; } }
     </style>
   </head>
   <body>
     <div id="app"></div>
     <div id="loader" role="status">
-      <header><h1>Cormorant</h1><p>Mediterranean Escape</p></header>
+      <header><h1>Cormorant</h1><p>Mediterranean Escape</p><p class="pf"><b>PF 2027</b>Ríša &amp; Míša</p></header>
       <svg viewBox="0 0 240 90" aria-hidden="true"><path d="M8 27c22-9 44-10 63-3 15 5 27 12 38 16 5-3 12-4 19-3l14 2c5-3 8-8 14-10 4-2 9-1 12 1l17 3-17 3c-4 4-8 9-14 13-5 4-10 6-16 7 21 4 45 11 68 25-27-6-52-8-75-10-13 0-25 0-36-2l-31 8 14-13-12-3 17-3c2-3 5-5 8-7-14-6-28-12-43-16-14-4-27-6-40-8z"/></svg>
       <footer>
         <p>Jsi kormorán nad španělským pobřežím. Leť, kam chceš, nikam nespěcháš.</p>

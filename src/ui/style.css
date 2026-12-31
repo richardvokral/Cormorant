@@ -10,6 +10,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 .title { position: absolute; top: calc(env(safe-area-inset-top) + 13vh); left: 16px; right: 16px; text-align: center; text-shadow: 0 1px 18px rgb(10 40 70 / .45); transition: opacity .9s, transform .9s; }
 .title h1 { margin: 0; font: 500 clamp(44px, 12.5vw, 88px)/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.015em; }
 .title p { margin: 8px 0 0; font-size: clamp(14px, 3.8vw, 18px); }
+.title .pf { margin-top: 24px; font: 500 clamp(20px, 5.6vw, 27px)/1.25 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.title .pf, .title .start { text-shadow: 0 1px 3px rgb(10 40 70 / .6), 0 1px 14px rgb(10 40 70 / .6); }
+.title .pf b { display: block; font-size: 1.35em; font-weight: 500; }
 .title .start { margin-top: 26px; font-size: 17px; font-weight: 600; animation: breathe 3s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .5; } }
 .flying .title { opacity: 0; transform: translateY(-14px); }
@@ -51,5 +54,5 @@ svg { width: 100%; height: 100%; display: block; fill: none; stroke: currentColo
 .fish i { width: 22px; height: 10px; border-radius: 60% 40% 40% 60%; background: rgb(45 58 64 / .2); }
 .fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; color: #fff; font-size: 18px; }
 @media (orientation: landscape) { .title { text-align: left; left: calc(env(safe-area-inset-left) + 6vw); top: 14vh; } }
-@media (max-height: 480px) { .peek { --w: 118px; } .title { top: 12vh; } .title .start { margin-top: 12px; } }
+@media (max-height: 480px) { .peek { --w: 118px; } .title { top: 10vh; } .title h1 { font-size: 64px; } .title .pf { margin-top: 12px; font-size: 21px; } .title .start { margin-top: 12px; } }
 @media (prefers-reduced-motion: reduce) { .title .start { animation: none; } }

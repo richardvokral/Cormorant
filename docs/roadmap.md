@@ -38,6 +38,8 @@
 
 ## Další kroky
 
+Po Novém roce sundat přání „PF 2027“ (`.pf` v `index.html`, `ui/hud.ts` a `style.css`).
+
 1. **Ladění na skutečném telefonu** – citlivost, rychlost, vzdálenost kamery, FPS. Bez toho nemá smysl přidávat obsah.
 2. Volba obráceného svislého ovládání (`Gestures.invertY` už existuje, chybí přepínač)
 3. Voda zblízka: brázda za ptákem, kruhy na hladině
